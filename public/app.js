@@ -1,7 +1,32 @@
 const API_BASE = (window.API_BASE || "").replace(/\/$/, "");
 const apiUrl = (path) => `${API_BASE}${path}`;
+const TOKEN_KEY = "comparador_auth_token";
+
+function getAuthToken() {
+  try {
+    return localStorage.getItem(TOKEN_KEY) || "";
+  } catch {
+    return "";
+  }
+}
+
+function setAuthToken(token) {
+  try {
+    if (token) localStorage.setItem(TOKEN_KEY, token);
+    else localStorage.removeItem(TOKEN_KEY);
+  } catch {
+    // ignore storage quota errors
+  }
+}
+
+function authHeaders(extra = {}) {
+  const token = getAuthToken();
+  return token ? { ...extra, Authorization: `Bearer ${token}` } : extra;
+}
 
 const state = {
+  user: null,
+  authMode: "login",
   cep: "01310100",
   cepInfo: null,
   regions: [],
@@ -74,6 +99,25 @@ const els = {
   cartLinksTitle: document.getElementById("cart-links-title"),
   cartLinksBody: document.getElementById("cart-links-body"),
   cartLinksClose: document.getElementById("cart-links-close"),
+  accountBtn: document.getElementById("account-btn"),
+  accountModal: document.getElementById("account-modal"),
+  accountClose: document.getElementById("account-close"),
+  accountModalTitle: document.getElementById("account-modal-title"),
+  accountGuestView: document.getElementById("account-guest-view"),
+  accountUserView: document.getElementById("account-user-view"),
+  tabLoginBtn: document.getElementById("tab-login-btn"),
+  tabRegisterBtn: document.getElementById("tab-register-btn"),
+  authError: document.getElementById("auth-error"),
+  authForm: document.getElementById("auth-form"),
+  authNameWrap: document.getElementById("auth-name-wrap"),
+  authName: document.getElementById("auth-name"),
+  authEmail: document.getElementById("auth-email"),
+  authPassword: document.getElementById("auth-password"),
+  authSubmitBtn: document.getElementById("auth-submit-btn"),
+  accountUserName: document.getElementById("account-user-name"),
+  accountUserEmail: document.getElementById("account-user-email"),
+  logoutBtn: document.getElementById("logout-btn"),
+  deleteAccountBtn: document.getElementById("delete-account-btn"),
   toast: document.getElementById("toast"),
 };
 
@@ -357,7 +401,7 @@ els.clearListBtn.addEventListener("click", () => {
 
 async function loadSavedLists() {
   try {
-    const res = await fetch(apiUrl("/api/lists"));
+    const res = await fetch(apiUrl("/api/lists"), { headers: authHeaders() });
     const data = await res.json();
     state.savedLists = data.lists || [];
     if (state.savedLists.length === 0) {
@@ -388,7 +432,7 @@ async function loadSavedLists() {
 
 async function loadActiveAlerts() {
   try {
-    const res = await fetch(apiUrl("/api/alerts"));
+    const res = await fetch(apiUrl("/api/alerts"), { headers: authHeaders() });
     const data = await res.json();
     state.activeAlerts = data.alerts || [];
     if (state.activeAlerts.length === 0) {
@@ -408,7 +452,10 @@ async function loadActiveAlerts() {
       .join("");
     els.activeAlertsList.querySelectorAll("[data-del-alert]").forEach((btn) => {
       btn.addEventListener("click", async () => {
-        await fetch(apiUrl(`/api/alerts/${encodeURIComponent(btn.dataset.delAlert)}`), { method: "DELETE" });
+        await fetch(apiUrl(`/api/alerts/${encodeURIComponent(btn.dataset.delAlert)}`), {
+          method: "DELETE",
+          headers: authHeaders(),
+        });
         await loadActiveAlerts();
         showToast("Alerta removido");
       });
@@ -424,7 +471,7 @@ els.saveListBtn.addEventListener("click", async () => {
   if (!name) return;
   await fetch(apiUrl("/api/lists"), {
     method: "POST",
-    headers: { "Content-Type": "application/json" },
+    headers: authHeaders({ "Content-Type": "application/json" }),
     body: JSON.stringify({ name, cep: state.cep, items: state.items }),
   });
   await loadSavedLists();
@@ -457,7 +504,7 @@ async function runComparison(forceRefresh = false) {
   try {
     const res = await fetch(apiUrl("/api/compare"), {
       method: "POST",
-      headers: { "Content-Type": "application/json" },
+      headers: authHeaders({ "Content-Type": "application/json" }),
       body: JSON.stringify({
         cep: state.cep,
         items: state.items,
@@ -949,7 +996,7 @@ function bindRowActions() {
       if (!Number.isFinite(targetPrice) || targetPrice <= 0) return;
       await fetch(apiUrl("/api/alerts"), {
         method: "POST",
-        headers: { "Content-Type": "application/json" },
+        headers: authHeaders({ "Content-Type": "application/json" }),
         body: JSON.stringify({
           query: item.query,
           ean: btn.dataset.alertEan || null,
@@ -1191,6 +1238,147 @@ els.cepCheckBtn.addEventListener("click", () => void checkCep());
 els.compareBtn.addEventListener("click", () => void runComparison(false));
 els.refreshBtn.addEventListener("click", () => void runComparison(true));
 
+function renderAccountUI() {
+  if (state.user) {
+    els.accountBtn.textContent = `Conta: ${state.user.name.split(" ")[0]}`;
+    els.accountModalTitle.textContent = "Minha conta";
+    els.accountGuestView.classList.add("hidden");
+    els.accountUserView.classList.remove("hidden");
+    els.accountUserName.textContent = state.user.name;
+    els.accountUserEmail.textContent = state.user.email;
+  } else {
+    els.accountBtn.textContent = "Entrar / Criar conta";
+    els.accountModalTitle.textContent = state.authMode === "register" ? "Criar conta" : "Entrar na conta";
+    els.accountUserView.classList.add("hidden");
+    els.accountGuestView.classList.remove("hidden");
+    els.tabLoginBtn.classList.toggle("active", state.authMode === "login");
+    els.tabRegisterBtn.classList.toggle("active", state.authMode === "register");
+    els.authNameWrap.classList.toggle("hidden", state.authMode !== "register");
+    els.authName.required = state.authMode === "register";
+    els.authSubmitBtn.textContent = state.authMode === "register" ? "Criar conta" : "Entrar";
+  }
+}
+
+async function restoreSession() {
+  if (!getAuthToken()) {
+    state.user = null;
+    renderAccountUI();
+    return;
+  }
+  try {
+    const res = await fetch(apiUrl("/api/auth/me"), { headers: authHeaders() });
+    if (!res.ok) {
+      setAuthToken("");
+      state.user = null;
+    } else {
+      const data = await res.json();
+      state.user = data.user || null;
+      if (state.user?.defaultCep && state.user.defaultCep.length === 8) {
+        els.cepInput.value = `${state.user.defaultCep.slice(0, 5)}-${state.user.defaultCep.slice(5)}`;
+      }
+    }
+  } catch {
+    state.user = null;
+  }
+  renderAccountUI();
+}
+
+els.accountBtn.addEventListener("click", () => {
+  els.authError.classList.add("hidden");
+  renderAccountUI();
+  els.accountModal.classList.remove("hidden");
+});
+els.accountClose.addEventListener("click", () => els.accountModal.classList.add("hidden"));
+els.accountModal.addEventListener("click", (e) => {
+  if (e.target === els.accountModal) els.accountModal.classList.add("hidden");
+});
+els.tabLoginBtn.addEventListener("click", () => {
+  state.authMode = "login";
+  els.authError.classList.add("hidden");
+  renderAccountUI();
+});
+els.tabRegisterBtn.addEventListener("click", () => {
+  state.authMode = "register";
+  els.authError.classList.add("hidden");
+  renderAccountUI();
+});
+
+els.authForm.addEventListener("submit", async (e) => {
+  e.preventDefault();
+  els.authError.classList.add("hidden");
+  els.authSubmitBtn.disabled = true;
+  try {
+    const endpoint = state.authMode === "register" ? "/api/auth/register" : "/api/auth/login";
+    const payload =
+      state.authMode === "register"
+        ? {
+            name: els.authName.value.trim(),
+            email: els.authEmail.value.trim(),
+            password: els.authPassword.value,
+            defaultCep: state.cep,
+          }
+        : {
+            email: els.authEmail.value.trim(),
+            password: els.authPassword.value,
+          };
+    const res = await fetch(apiUrl(endpoint), {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(payload),
+    });
+    const data = await res.json();
+    if (!res.ok) throw new Error(data.error || "Erro ao autenticar.");
+    setAuthToken(data.token);
+    state.user = data.user;
+    els.authForm.reset();
+    renderAccountUI();
+    els.accountModal.classList.add("hidden");
+    await Promise.all([loadSavedLists(), loadActiveAlerts()]);
+    showToast(state.authMode === "register" ? "Conta criada com sucesso!" : "Login realizado!");
+  } catch (err) {
+    els.authError.textContent = err.message;
+    els.authError.classList.remove("hidden");
+  } finally {
+    els.authSubmitBtn.disabled = false;
+  }
+});
+
+els.logoutBtn.addEventListener("click", async () => {
+  await fetch(apiUrl("/api/auth/logout"), { method: "POST", headers: authHeaders() }).catch(() => {});
+  setAuthToken("");
+  state.user = null;
+  renderAccountUI();
+  els.accountModal.classList.add("hidden");
+  await Promise.all([loadSavedLists(), loadActiveAlerts()]);
+  showToast("Você saiu da conta.");
+});
+
+els.deleteAccountBtn.addEventListener("click", async () => {
+  const confirmed = confirm(
+    "Tem certeza que deseja excluir sua conta e apagar permanentemente todas as suas listas salvas e alertas de preço?",
+  );
+  if (!confirmed) return;
+  els.deleteAccountBtn.disabled = true;
+  try {
+    const res = await fetch(apiUrl("/api/auth/account"), {
+      method: "DELETE",
+      headers: authHeaders(),
+    });
+    const data = await res.json();
+    if (!res.ok) throw new Error(data.error || "Erro ao excluir conta.");
+    setAuthToken("");
+    state.user = null;
+    renderAccountUI();
+    els.accountModal.classList.add("hidden");
+    await Promise.all([loadSavedLists(), loadActiveAlerts()]);
+    showToast("Conta e dados excluídos permanentemente.");
+  } catch (err) {
+    showToast(err.message);
+  } finally {
+    els.deleteAccountBtn.disabled = false;
+  }
+});
+
 // Bootstrap
 if ("serviceWorker" in navigator) {
   window.addEventListener("load", () => {
@@ -1199,6 +1387,7 @@ if ("serviceWorker" in navigator) {
 }
 
 (async function init() {
+  await restoreSession();
   await checkCep();
   await Promise.all([loadSavedLists(), loadActiveAlerts()]);
   const res = await fetch(apiUrl("/api/preset/cesta-sp"));

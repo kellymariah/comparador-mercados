@@ -20,13 +20,16 @@
           <h1>Comparador de Supermercados</h1>
           <p class="subtitle">Cobertura multi-estado (SP, RJ, MG, SC, PR e mais) · Preços reais por CEP, R$/kg ou R$/L e frete</p>
         </div>
-        <div class="cep-box">
-          <label for="cep-input">Seu CEP</label>
-          <div class="cep-row">
-            <input id="cep-input" type="text" maxlength="9" placeholder="01310-100" value="01310-100" />
-            <button id="cep-check-btn" class="btn btn-secondary">Verificar CEP</button>
+        <div class="topbar-right">
+          <div class="cep-box">
+            <label for="cep-input">Seu CEP</label>
+            <div class="cep-row">
+              <input id="cep-input" type="text" maxlength="9" placeholder="01310-100" value="01310-100" />
+              <button id="cep-check-btn" class="btn btn-secondary">Verificar CEP</button>
+            </div>
+            <div id="cep-status" class="cep-status"></div>
           </div>
-          <div id="cep-status" class="cep-status"></div>
+          <button id="account-btn" class="btn btn-secondary account-btn" type="button">Entrar / Criar conta</button>
         </div>
       </div>
       <div class="container">
@@ -231,6 +234,62 @@
         <div id="cart-links-body" class="modal-body"></div>
       </div>
     </div>
+
+    <div id="account-modal" class="modal hidden">
+      <div class="modal-card">
+        <div class="modal-header">
+          <h3 id="account-modal-title">Minha conta</h3>
+          <button id="account-close" class="remove-btn" title="Fechar">×</button>
+        </div>
+        <div class="modal-body">
+          <div id="account-guest-view">
+            <div class="auth-tabs">
+              <button id="tab-login-btn" class="btn btn-secondary btn-sm active" type="button">Entrar</button>
+              <button id="tab-register-btn" class="btn btn-secondary btn-sm" type="button">Criar conta</button>
+            </div>
+            <div id="auth-error" class="error-banner hidden" style="margin: 10px 0;"></div>
+            <form id="auth-form" class="auth-form">
+              <div id="auth-name-wrap" class="auth-field hidden">
+                <label for="auth-name">Nome</label>
+                <input id="auth-name" type="text" placeholder="Seu nome" autocomplete="name" />
+              </div>
+              <div class="auth-field">
+                <label for="auth-email">E-mail</label>
+                <input id="auth-email" type="email" required placeholder="voce@exemplo.com" autocomplete="email" />
+              </div>
+              <div class="auth-field">
+                <label for="auth-password">Senha (mín. 6 caracteres)</label>
+                <input id="auth-password" type="password" required minlength="6" placeholder="••••••" autocomplete="current-password" />
+              </div>
+              <button id="auth-submit-btn" class="btn btn-primary" type="submit">Entrar</button>
+            </form>
+          </div>
+
+          <div id="account-user-view" class="hidden">
+            <p class="account-summary">
+              Conectado como <strong id="account-user-name"></strong> (<span id="account-user-email"></span>).
+            </p>
+            <p class="paste-hint">Suas listas salvas e alertas de preço ficam vinculados à sua conta.</p>
+            <div class="account-actions">
+              <button id="logout-btn" class="btn btn-secondary" type="button">Sair da conta</button>
+            </div>
+            <div class="danger-zone">
+              <div class="danger-zone-title">Excluir conta e dados</div>
+              <p class="paste-hint">
+                Remove permanentemente sua conta, sessões, listas salvas e alertas de preço. Esta ação não pode ser desfeita.
+              </p>
+              <button id="delete-account-btn" class="btn btn-ghost danger" type="button">
+                Excluir minha conta e dados
+              </button>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <footer class="container site-footer">
+      <a href="/privacidade.html">Política de Privacidade e Exclusão de Conta</a>
+    </footer>
 
     <div id="toast" class="toast hidden"></div>
 

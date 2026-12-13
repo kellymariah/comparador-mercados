@@ -31,9 +31,15 @@ function sendJson(res: ServerResponse, status: number, payload: unknown) {
     "Cache-Control": "no-store",
     "Access-Control-Allow-Origin": CORS_ORIGIN,
     "Access-Control-Allow-Methods": "GET,POST,DELETE,OPTIONS",
-    "Access-Control-Allow-Headers": "Content-Type",
+    "Access-Control-Allow-Headers": "Content-Type, Authorization",
   });
   res.end(body);
+}
+
+function getBearerToken(req: IncomingMessage): string | null {
+  const header = req.headers.authorization;
+  if (!header || !header.startsWith("Bearer ")) return null;
+  return header.slice(7).trim() || null;
 }
 
 function readJsonBody<T>(req: IncomingMessage): Promise<T> {
@@ -95,15 +101,72 @@ async function handleApi(req: IncomingMessage, res: ServerResponse, url: URL) {
       res.writeHead(204, {
         "Access-Control-Allow-Origin": CORS_ORIGIN,
         "Access-Control-Allow-Methods": "GET,POST,DELETE,OPTIONS",
-        "Access-Control-Allow-Headers": "Content-Type",
+        "Access-Control-Allow-Headers": "Content-Type, Authorization",
       });
       res.end();
       return;
     }
 
+    const authToken = getBearerToken(req);
+    const currentUser = storage.getUserByToken(authToken);
+
     // GET /api/health
     if (method === "GET" && path === "/api/health") {
       sendJson(res, 200, { ok: true, timestamp: new Date().toISOString() });
+      return;
+    }
+
+    // POST /api/auth/register
+    if (method === "POST" && path === "/api/auth/register") {
+      const body = await readJsonBody<{
+        name?: string;
+        email?: string;
+        password?: string;
+        defaultCep?: string;
+      }>(req);
+      const { user, token } = storage.registerUser({
+        name: body.name ?? "",
+        email: body.email ?? "",
+        password: body.password ?? "",
+        defaultCep: body.defaultCep ?? null,
+      });
+      sendJson(res, 200, { user, token });
+      return;
+    }
+
+    // POST /api/auth/login
+    if (method === "POST" && path === "/api/auth/login") {
+      const body = await readJsonBody<{ email?: string; password?: string }>(req);
+      const { user, token } = storage.loginUser(body.email ?? "", body.password ?? "");
+      sendJson(res, 200, { user, token });
+      return;
+    }
+
+    // GET /api/auth/me
+    if (method === "GET" && path === "/api/auth/me") {
+      if (!currentUser) {
+        sendJson(res, 401, { error: "Não autenticado." });
+        return;
+      }
+      sendJson(res, 200, { user: currentUser });
+      return;
+    }
+
+    // POST /api/auth/logout
+    if (method === "POST" && path === "/api/auth/logout") {
+      if (authToken) storage.logoutSession(authToken);
+      sendJson(res, 200, { ok: true });
+      return;
+    }
+
+    // DELETE /api/auth/account
+    if (method === "DELETE" && path === "/api/auth/account") {
+      if (!currentUser) {
+        sendJson(res, 401, { error: "Faça login para excluir sua conta." });
+        return;
+      }
+      storage.deleteAccount(currentUser.id);
+      sendJson(res, 200, { deleted: true });
       return;
     }
 
@@ -213,7 +276,7 @@ async function handleApi(req: IncomingMessage, res: ServerResponse, url: URL) {
           if (m.offer) matchedOffers.push(m.offer);
         }
       }
-      const triggeredAlerts = storage.evaluateAlerts(matchedOffers, cepInfo.cep);
+      const triggeredAlerts = storage.evaluateAlerts(matchedOffers, cepInfo.cep, currentUser?.id ?? null);
 
       sendJson(res, 200, {
         cepInfo,
@@ -239,7 +302,7 @@ async function handleApi(req: IncomingMessage, res: ServerResponse, url: URL) {
 
     // GET /api/alerts
     if (method === "GET" && path === "/api/alerts") {
-      sendJson(res, 200, { alerts: storage.listAlerts() });
+      sendJson(res, 200, { alerts: storage.listAlerts(currentUser?.id ?? null) });
       return;
     }
 
@@ -255,12 +318,15 @@ async function handleApi(req: IncomingMessage, res: ServerResponse, url: URL) {
         sendJson(res, 400, { error: "Informe query, cep e targetPrice > 0." });
         return;
       }
-      const alert = storage.createAlert({
-        query: body.query,
-        ean: body.ean ?? null,
-        cep: body.cep,
-        targetPrice: Number(body.targetPrice),
-      });
+      const alert = storage.createAlert(
+        {
+          query: body.query,
+          ean: body.ean ?? null,
+          cep: body.cep,
+          targetPrice: Number(body.targetPrice),
+        },
+        currentUser?.id ?? null,
+      );
       sendJson(res, 200, { alert });
       return;
     }
@@ -268,14 +334,14 @@ async function handleApi(req: IncomingMessage, res: ServerResponse, url: URL) {
     // DELETE /api/alerts/:id
     if (method === "DELETE" && path.startsWith("/api/alerts/")) {
       const id = decodeURIComponent(path.slice("/api/alerts/".length));
-      storage.deleteAlert(id);
+      storage.deleteAlert(id, currentUser?.id ?? null);
       sendJson(res, 200, { deleted: true });
       return;
     }
 
     // GET /api/lists
     if (method === "GET" && path === "/api/lists") {
-      sendJson(res, 200, { lists: storage.listSavedLists() });
+      sendJson(res, 200, { lists: storage.listSavedLists(currentUser?.id ?? null) });
       return;
     }
 
@@ -286,13 +352,16 @@ async function handleApi(req: IncomingMessage, res: ServerResponse, url: URL) {
         sendJson(res, 400, { error: "Informe name, cep e items." });
         return;
       }
-      const saved = storage.saveList({
-        id: body.id || `list-${Date.now()}`,
-        name: body.name,
-        cep: body.cep,
-        items: body.items,
-        updatedAt: new Date().toISOString(),
-      });
+      const saved = storage.saveList(
+        {
+          id: body.id || `list-${Date.now()}`,
+          name: body.name,
+          cep: body.cep,
+          items: body.items,
+          updatedAt: new Date().toISOString(),
+        },
+        currentUser?.id ?? null,
+      );
       sendJson(res, 200, { list: saved });
       return;
     }
@@ -300,7 +369,7 @@ async function handleApi(req: IncomingMessage, res: ServerResponse, url: URL) {
     // DELETE /api/lists/:id
     if (method === "DELETE" && path.startsWith("/api/lists/")) {
       const id = decodeURIComponent(path.slice("/api/lists/".length));
-      storage.deleteList(id);
+      storage.deleteList(id, currentUser?.id ?? null);
       sendJson(res, 200, { deleted: true });
       return;
     }

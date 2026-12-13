@@ -1,3 +1,4 @@
+import { randomBytes, scryptSync, timingSafeEqual } from "node:crypto";
 import { mkdirSync } from "node:fs";
 import { dirname, resolve } from "node:path";
 import { DatabaseSync } from "node:sqlite";
@@ -6,6 +7,30 @@ import type { BasketItem, ProductOffer, StoreRegion } from "./types.ts";
 const DEFAULT_DB_PATH = resolve(process.cwd(), "data/comparador.sqlite");
 const REGION_TTL_MS = 24 * 60 * 60 * 1000; // 24 hours
 const SEARCH_TTL_MS = 3 * 60 * 60 * 1000; // 3 hours
+const SESSION_TTL_MS = 30 * 24 * 60 * 60 * 1000; // 30 days
+
+export interface UserAccount {
+  id: string;
+  name: string;
+  email: string;
+  defaultCep: string | null;
+  createdAt: string;
+}
+
+function hashPassword(password: string): string {
+  const salt = randomBytes(16).toString("hex");
+  const derived = scryptSync(password, salt, 64).toString("hex");
+  return `${salt}:${derived}`;
+}
+
+function verifyPassword(password: string, stored: string): boolean {
+  const [salt, keyHex] = stored.split(":");
+  if (!salt || !keyHex) return false;
+  const derived = scryptSync(password, salt, 64);
+  const storedBuf = Buffer.from(keyHex, "hex");
+  if (derived.length !== storedBuf.length) return false;
+  return timingSafeEqual(derived, storedBuf);
+}
 
 export interface PriceHistoryPoint {
   retailerSlug: string;
@@ -91,6 +116,7 @@ export class LocalStorage {
 
       CREATE TABLE IF NOT EXISTS saved_lists (
         id TEXT PRIMARY KEY,
+        user_id TEXT,
         name TEXT NOT NULL,
         cep TEXT NOT NULL,
         items_json TEXT NOT NULL,
@@ -99,6 +125,7 @@ export class LocalStorage {
 
       CREATE TABLE IF NOT EXISTS price_alerts (
         id TEXT PRIMARY KEY,
+        user_id TEXT,
         query TEXT NOT NULL,
         ean TEXT,
         cep TEXT NOT NULL,
@@ -106,7 +133,160 @@ export class LocalStorage {
         active INTEGER NOT NULL DEFAULT 1,
         created_at TEXT NOT NULL
       );
+
+      CREATE TABLE IF NOT EXISTS users (
+        id TEXT PRIMARY KEY,
+        name TEXT NOT NULL,
+        email TEXT NOT NULL UNIQUE,
+        password_hash TEXT NOT NULL,
+        default_cep TEXT,
+        created_at TEXT NOT NULL
+      );
+
+      CREATE TABLE IF NOT EXISTS sessions (
+        token TEXT PRIMARY KEY,
+        user_id TEXT NOT NULL,
+        created_at TEXT NOT NULL,
+        expires_at INTEGER NOT NULL
+      );
     `);
+
+    // Safe migration for existing SQLite databases created before user accounts
+    this.ensureColumn("saved_lists", "user_id", "TEXT");
+    this.ensureColumn("price_alerts", "user_id", "TEXT");
+  }
+
+  private ensureColumn(table: string, column: string, definition: string) {
+    const cols = this.db.prepare(`PRAGMA table_info(${table})`).all() as Array<{ name: string }>;
+    if (!cols.some((c) => c.name === column)) {
+      this.db.exec(`ALTER TABLE ${table} ADD COLUMN ${column} ${definition}`);
+    }
+  }
+
+  registerUser(input: {
+    name: string;
+    email: string;
+    password: string;
+    defaultCep?: string | null;
+  }): { user: UserAccount; token: string } {
+    const name = input.name.trim();
+    const email = input.email.trim().toLowerCase();
+    const password = input.password;
+    if (name.length < 2) throw new Error("Informe um nome com pelo menos 2 caracteres.");
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) throw new Error("Informe um e-mail válido.");
+    if (password.length < 6) throw new Error("A senha deve ter pelo menos 6 caracteres.");
+
+    const existing = this.db.prepare("SELECT id FROM users WHERE email = ?").get(email);
+    if (existing) throw new Error("Já existe uma conta cadastrada com este e-mail.");
+
+    const user: UserAccount = {
+      id: `usr-${Date.now()}-${randomBytes(4).toString("hex")}`,
+      name,
+      email,
+      defaultCep: input.defaultCep ? input.defaultCep.replace(/\D/g, "") || null : null,
+      createdAt: new Date().toISOString(),
+    };
+    const passwordHash = hashPassword(password);
+    this.db
+      .prepare(
+        "INSERT INTO users (id, name, email, password_hash, default_cep, created_at) VALUES (?, ?, ?, ?, ?, ?)",
+      )
+      .run(user.id, user.name, user.email, passwordHash, user.defaultCep, user.createdAt);
+
+    const token = this.createSession(user.id);
+    return { user, token };
+  }
+
+  loginUser(emailRaw: string, password: string): { user: UserAccount; token: string } {
+    const email = emailRaw.trim().toLowerCase();
+    const row = this.db
+      .prepare("SELECT id, name, email, password_hash, default_cep, created_at FROM users WHERE email = ?")
+      .get(email) as
+      | {
+          id: string;
+          name: string;
+          email: string;
+          password_hash: string;
+          default_cep: string | null;
+          created_at: string;
+        }
+      | undefined;
+
+    if (!row || !verifyPassword(password, row.password_hash)) {
+      throw new Error("E-mail ou senha inválidos.");
+    }
+
+    const user: UserAccount = {
+      id: row.id,
+      name: row.name,
+      email: row.email,
+      defaultCep: row.default_cep,
+      createdAt: row.created_at,
+    };
+    const token = this.createSession(user.id);
+    return { user, token };
+  }
+
+  private createSession(userId: string): string {
+    const token = randomBytes(32).toString("hex");
+    const now = new Date().toISOString();
+    const expiresAt = Date.now() + SESSION_TTL_MS;
+    this.db
+      .prepare("INSERT INTO sessions (token, user_id, created_at, expires_at) VALUES (?, ?, ?, ?)")
+      .run(token, userId, now, expiresAt);
+    return token;
+  }
+
+  getUserByToken(token: string | null | undefined): UserAccount | null {
+    if (!token) return null;
+    const row = this.db
+      .prepare(
+        `SELECT u.id, u.name, u.email, u.default_cep, u.created_at, s.expires_at
+         FROM sessions s
+         JOIN users u ON u.id = s.user_id
+         WHERE s.token = ?`,
+      )
+      .get(token) as
+      | {
+          id: string;
+          name: string;
+          email: string;
+          default_cep: string | null;
+          created_at: string;
+          expires_at: number;
+        }
+      | undefined;
+
+    if (!row) return null;
+    if (row.expires_at < Date.now()) {
+      this.db.prepare("DELETE FROM sessions WHERE token = ?").run(token);
+      return null;
+    }
+    return {
+      id: row.id,
+      name: row.name,
+      email: row.email,
+      defaultCep: row.default_cep,
+      createdAt: row.created_at,
+    };
+  }
+
+  logoutSession(token: string) {
+    this.db.prepare("DELETE FROM sessions WHERE token = ?").run(token);
+  }
+
+  deleteAccount(userId: string) {
+    this.db.exec("BEGIN");
+    try {
+      this.db.prepare("DELETE FROM saved_lists WHERE user_id = ?").run(userId);
+      this.db.prepare("DELETE FROM price_alerts WHERE user_id = ?").run(userId);
+      this.db.prepare("DELETE FROM sessions WHERE user_id = ?").run(userId);
+      this.db.prepare("DELETE FROM users WHERE id = ?").run(userId);
+      this.db.exec("COMMIT");
+    } catch (err) {
+      this.db.exec("ROLLBACK");
+      throw err;
+    }
   }
 
   getCachedRegion(retailerSlug: string, cep: string): StoreRegion | null {
@@ -222,11 +402,15 @@ export class LocalStorage {
     }));
   }
 
-  listSavedLists(): SavedList[] {
-    const stmt = this.db.prepare(
-      "SELECT id, name, cep, items_json, updated_at FROM saved_lists ORDER BY updated_at DESC LIMIT 20",
-    );
-    const rows = stmt.all() as Array<{
+  listSavedLists(userId: string | null = null): SavedList[] {
+    const stmt = userId
+      ? this.db.prepare(
+          "SELECT id, name, cep, items_json, updated_at FROM saved_lists WHERE user_id = ? ORDER BY updated_at DESC LIMIT 20",
+        )
+      : this.db.prepare(
+          "SELECT id, name, cep, items_json, updated_at FROM saved_lists WHERE user_id IS NULL ORDER BY updated_at DESC LIMIT 20",
+        );
+    const rows = (userId ? stmt.all(userId) : stmt.all()) as Array<{
       id: string;
       name: string;
       cep: string;
@@ -242,26 +426,34 @@ export class LocalStorage {
     }));
   }
 
-  saveList(list: SavedList): SavedList {
+  saveList(list: SavedList, userId: string | null = null): SavedList {
     const updatedAt = new Date().toISOString();
     const stmt = this.db.prepare(
-      `INSERT INTO saved_lists (id, name, cep, items_json, updated_at)
-       VALUES (?, ?, ?, ?, ?)
+      `INSERT INTO saved_lists (id, user_id, name, cep, items_json, updated_at)
+       VALUES (?, ?, ?, ?, ?, ?)
        ON CONFLICT (id) DO UPDATE SET name = excluded.name, cep = excluded.cep, items_json = excluded.items_json, updated_at = excluded.updated_at`,
     );
-    stmt.run(list.id, list.name, list.cep, JSON.stringify(list.items), updatedAt);
+    stmt.run(list.id, userId, list.name, list.cep, JSON.stringify(list.items), updatedAt);
     return { ...list, updatedAt };
   }
 
-  deleteList(id: string) {
-    this.db.prepare("DELETE FROM saved_lists WHERE id = ?").run(id);
+  deleteList(id: string, userId: string | null = null) {
+    if (userId) {
+      this.db.prepare("DELETE FROM saved_lists WHERE id = ? AND user_id = ?").run(id, userId);
+    } else {
+      this.db.prepare("DELETE FROM saved_lists WHERE id = ? AND user_id IS NULL").run(id);
+    }
   }
 
-  listAlerts(): PriceAlert[] {
-    const stmt = this.db.prepare(
-      "SELECT id, query, ean, cep, target_price, active, created_at FROM price_alerts WHERE active = 1 ORDER BY created_at DESC LIMIT 50",
-    );
-    const rows = stmt.all() as Array<{
+  listAlerts(userId: string | null = null): PriceAlert[] {
+    const stmt = userId
+      ? this.db.prepare(
+          "SELECT id, query, ean, cep, target_price, active, created_at FROM price_alerts WHERE active = 1 AND user_id = ? ORDER BY created_at DESC LIMIT 50",
+        )
+      : this.db.prepare(
+          "SELECT id, query, ean, cep, target_price, active, created_at FROM price_alerts WHERE active = 1 AND user_id IS NULL ORDER BY created_at DESC LIMIT 50",
+        );
+    const rows = (userId ? stmt.all(userId) : stmt.all()) as Array<{
       id: string;
       query: string;
       ean: string | null;
@@ -281,7 +473,10 @@ export class LocalStorage {
     }));
   }
 
-  createAlert(input: { query: string; ean?: string | null; cep: string; targetPrice: number }): PriceAlert {
+  createAlert(
+    input: { query: string; ean?: string | null; cep: string; targetPrice: number },
+    userId: string | null = null,
+  ): PriceAlert {
     const alert: PriceAlert = {
       id: `alert-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
       query: input.query.trim(),
@@ -293,19 +488,23 @@ export class LocalStorage {
     };
     this.db
       .prepare(
-        `INSERT INTO price_alerts (id, query, ean, cep, target_price, active, created_at)
-         VALUES (?, ?, ?, ?, ?, 1, ?)`,
+        `INSERT INTO price_alerts (id, user_id, query, ean, cep, target_price, active, created_at)
+         VALUES (?, ?, ?, ?, ?, ?, 1, ?)`,
       )
-      .run(alert.id, alert.query, alert.ean, alert.cep, alert.targetPrice, alert.createdAt);
+      .run(alert.id, userId, alert.query, alert.ean, alert.cep, alert.targetPrice, alert.createdAt);
     return alert;
   }
 
-  deleteAlert(id: string) {
-    this.db.prepare("DELETE FROM price_alerts WHERE id = ?").run(id);
+  deleteAlert(id: string, userId: string | null = null) {
+    if (userId) {
+      this.db.prepare("DELETE FROM price_alerts WHERE id = ? AND user_id = ?").run(id, userId);
+    } else {
+      this.db.prepare("DELETE FROM price_alerts WHERE id = ? AND user_id IS NULL").run(id);
+    }
   }
 
-  evaluateAlerts(offers: ProductOffer[], cep: string): TriggeredAlert[] {
-    const alerts = this.listAlerts();
+  evaluateAlerts(offers: ProductOffer[], cep: string, userId: string | null = null): TriggeredAlert[] {
+    const alerts = this.listAlerts(userId);
     const cepPrefix = cep.slice(0, 5);
     const triggered: TriggeredAlert[] = [];
 
