@@ -1,3 +1,6 @@
+const API_BASE = (window.API_BASE || "").replace(/\/$/, "");
+const apiUrl = (path) => `${API_BASE}${path}`;
+
 const state = {
   cep: "01310100",
   cepInfo: null,
@@ -98,7 +101,7 @@ async function checkCep() {
   state.cep = raw;
   els.cepStatus.textContent = "Consultando CEP e supermercados da região...";
   try {
-    const res = await fetch(`/api/cep/${raw}`);
+    const res = await fetch(apiUrl(`/api/cep/${raw}`));
     const data = await res.json();
     if (!res.ok) throw new Error(data.error || "Erro ao consultar CEP");
     state.cepInfo = data.cepInfo;
@@ -187,7 +190,7 @@ els.itemSearch.addEventListener("input", () => {
   }
   searchTimer = setTimeout(async () => {
     try {
-      const res = await fetch(`/api/search?cep=${encodeURIComponent(state.cep)}&q=${encodeURIComponent(q)}`);
+      const res = await fetch(apiUrl(`/api/search?cep=${encodeURIComponent(state.cep)}&q=${encodeURIComponent(q)}`));
       const data = await res.json();
       const list = data.suggestions || [];
       if (list.length === 0) {
@@ -256,7 +259,7 @@ els.itemSearch.addEventListener("keydown", (e) => {
 });
 
 els.loadPresetBtn.addEventListener("click", async () => {
-  const res = await fetch("/api/preset/cesta-sp");
+  const res = await fetch(apiUrl("/api/preset/cesta-sp"));
   const data = await res.json();
   state.items = data.items || [];
   renderShoppingList();
@@ -269,7 +272,7 @@ els.clearListBtn.addEventListener("click", () => {
 
 async function loadSavedLists() {
   try {
-    const res = await fetch("/api/lists");
+    const res = await fetch(apiUrl("/api/lists"));
     const data = await res.json();
     state.savedLists = data.lists || [];
     if (state.savedLists.length === 0) {
@@ -300,7 +303,7 @@ async function loadSavedLists() {
 
 async function loadActiveAlerts() {
   try {
-    const res = await fetch("/api/alerts");
+    const res = await fetch(apiUrl("/api/alerts"));
     const data = await res.json();
     state.activeAlerts = data.alerts || [];
     if (state.activeAlerts.length === 0) {
@@ -320,7 +323,7 @@ async function loadActiveAlerts() {
       .join("");
     els.activeAlertsList.querySelectorAll("[data-del-alert]").forEach((btn) => {
       btn.addEventListener("click", async () => {
-        await fetch(`/api/alerts/${encodeURIComponent(btn.dataset.delAlert)}`, { method: "DELETE" });
+        await fetch(apiUrl(`/api/alerts/${encodeURIComponent(btn.dataset.delAlert)}`), { method: "DELETE" });
         await loadActiveAlerts();
         showToast("Alerta removido");
       });
@@ -334,7 +337,7 @@ els.saveListBtn.addEventListener("click", async () => {
   if (state.items.length === 0) return;
   const name = prompt("Nome para salvar esta lista:", `Compras ${new Date().toLocaleDateString("pt-BR")}`);
   if (!name) return;
-  await fetch("/api/lists", {
+  await fetch(apiUrl("/api/lists"), {
     method: "POST",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify({ name, cep: state.cep, items: state.items }),
@@ -367,7 +370,7 @@ async function runComparison(forceRefresh = false) {
   els.refreshBtn.disabled = true;
 
   try {
-    const res = await fetch("/api/compare", {
+    const res = await fetch(apiUrl("/api/compare"), {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({
@@ -713,7 +716,7 @@ function bindRowActions() {
       if (!raw) return;
       const targetPrice = Number.parseFloat(raw.replace(",", "."));
       if (!Number.isFinite(targetPrice) || targetPrice <= 0) return;
-      await fetch("/api/alerts", {
+      await fetch(apiUrl("/api/alerts"), {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
@@ -734,7 +737,7 @@ async function openHistoryModal(ean, title) {
   els.historyBody.innerHTML = `<p style="color:var(--muted)">Carregando histórico...</p>`;
   els.historyModal.classList.remove("hidden");
   try {
-    const res = await fetch(`/api/history?ean=${encodeURIComponent(ean)}`);
+    const res = await fetch(apiUrl(`/api/history?ean=${encodeURIComponent(ean)}`));
     const data = await res.json();
     const points = data.points || [];
     if (points.length === 0) {
@@ -878,10 +881,16 @@ els.compareBtn.addEventListener("click", () => void runComparison(false));
 els.refreshBtn.addEventListener("click", () => void runComparison(true));
 
 // Bootstrap
+if ("serviceWorker" in navigator) {
+  window.addEventListener("load", () => {
+    navigator.serviceWorker.register("/sw.js").catch(() => {});
+  });
+}
+
 (async function init() {
   await checkCep();
   await Promise.all([loadSavedLists(), loadActiveAlerts()]);
-  const res = await fetch("/api/preset/cesta-sp");
+  const res = await fetch(apiUrl("/api/preset/cesta-sp"));
   const data = await res.json();
   state.items = data.items || [];
   renderShoppingList();

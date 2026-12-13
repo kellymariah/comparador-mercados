@@ -8,6 +8,7 @@ import { LocalStorage, type SavedList } from "./storage.ts";
 import type { BasketItem, ProductOffer } from "./types.ts";
 
 const PORT = Number(process.env.PORT || 3000);
+const CORS_ORIGIN = process.env.CORS_ORIGIN || "*";
 const PUBLIC_DIR = resolve(process.cwd(), "public");
 const PRESET_PATH = resolve(process.cwd(), "data/cesta-sp.json");
 
@@ -18,7 +19,9 @@ const MIME_TYPES: Record<string, string> = {
   ".css": "text/css; charset=utf-8",
   ".js": "application/javascript; charset=utf-8",
   ".json": "application/json; charset=utf-8",
+  ".webmanifest": "application/manifest+json; charset=utf-8",
   ".svg": "image/svg+xml",
+  ".png": "image/png",
 };
 
 function sendJson(res: ServerResponse, status: number, payload: unknown) {
@@ -26,6 +29,9 @@ function sendJson(res: ServerResponse, status: number, payload: unknown) {
   res.writeHead(status, {
     "Content-Type": "application/json; charset=utf-8",
     "Cache-Control": "no-store",
+    "Access-Control-Allow-Origin": CORS_ORIGIN,
+    "Access-Control-Allow-Methods": "GET,POST,DELETE,OPTIONS",
+    "Access-Control-Allow-Headers": "Content-Type",
   });
   res.end(body);
 }
@@ -66,7 +72,13 @@ function serveStatic(res: ServerResponse, urlPath: string) {
   try {
     const content = readFileSync(fullPath);
     const ext = extname(fullPath);
-    res.writeHead(200, { "Content-Type": MIME_TYPES[ext] ?? "application/octet-stream" });
+    const headers: Record<string, string> = {
+      "Content-Type": MIME_TYPES[ext] ?? "application/octet-stream",
+    };
+    if (cleanPath === "/sw.js") {
+      headers["Cache-Control"] = "no-cache";
+    }
+    res.writeHead(200, headers);
     res.end(content);
   } catch {
     res.writeHead(404);
@@ -79,6 +91,22 @@ async function handleApi(req: IncomingMessage, res: ServerResponse, url: URL) {
   const path = url.pathname;
 
   try {
+    if (method === "OPTIONS") {
+      res.writeHead(204, {
+        "Access-Control-Allow-Origin": CORS_ORIGIN,
+        "Access-Control-Allow-Methods": "GET,POST,DELETE,OPTIONS",
+        "Access-Control-Allow-Headers": "Content-Type",
+      });
+      res.end();
+      return;
+    }
+
+    // GET /api/health
+    if (method === "GET" && path === "/api/health") {
+      sendJson(res, 200, { ok: true, timestamp: new Date().toISOString() });
+      return;
+    }
+
     // GET /api/cep/:cep
     if (method === "GET" && path.startsWith("/api/cep/")) {
       const rawCep = decodeURIComponent(path.slice("/api/cep/".length));
