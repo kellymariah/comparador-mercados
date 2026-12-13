@@ -2,9 +2,9 @@
 
 Comparador de preços de supermercados com delivery por CEP, normalização de embalagem (`R$/kg`, `R$/L`, `R$/un`), match por EAN/equivalentes com filtro de variantes, simulação de frete, compra dividida, histórico de preços, alertas, exportação (CSV/WhatsApp) e suporte a **PWA**.
 
-## Redes integradas (16)
+## Redes integradas (17)
 
-- **SP:** Tenda Atacado, Nagumo, Extra Mercado, Pão de Açúcar, Atacadão, Sam's Club, Mambo, Oba Hortifruti, St Marche, Savegnago
+- **SP:** Tenda Atacado, Giga Atacado, Nagumo, Extra Mercado, Pão de Açúcar, Atacadão, Sam's Club, Mambo, Oba Hortifruti, St Marche, Savegnago
 - **RJ:** Extra Mercado, Pão de Açúcar, Atacadão, Sam's Club, Prezunic, Hortifruti
 - **MG:** Extra Mercado, Pão de Açúcar, Atacadão, Sam's Club, Super Nosso
 - **SC / PR:** Extra Mercado (PR), Pão de Açúcar (PR), Atacadão, Sam's Club, Bistek, Angeloni, Super Muffato

@@ -28,6 +28,12 @@ export function getAllConnectors(): RetailerConnector[] {
       supportedStates: ["SP", "RJ", "MG", "DF", "PR", "CE", "PE", "PB", "PI", "SE", "GO", "MS"],
     }),
     new VtexConnector({
+      slug: "giga-atacado",
+      name: "Giga Atacado",
+      baseUrl: "https://www.gigaatacado.com.br",
+      supportedStates: ["SP"],
+    }),
+    new VtexConnector({
       slug: "atacadao",
       name: "Atacadão",
       baseUrl: "https://www.atacadao.com.br",
