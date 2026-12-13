@@ -1,0 +1,12 @@
+services:
+  - type: web
+    name: comparador-mercados
+    runtime: docker
+    plan: free
+    dockerfilePath: ./Dockerfile
+    healthCheckPath: /api/health
+    envVars:
+      - key: PORT
+        value: "3000"
+      - key: CORS_ORIGIN
+        value: "*"

@@ -48,13 +48,25 @@ docker compose up -d --build
 
 O banco SQLite fica persistido no volume `comparador_data` (`/app/data`). Aponte seu domínio com HTTPS (Nginx Proxy Manager, Caddy ou Traefik) para a porta `3000`.
 
-### Render / Railway / Fly.io
+### Hostinger Compartilhada (frontend) + Render Grátis (backend)
 
-Conecte o repositório GitHub escolhendo deploy via **`Dockerfile`** (healthcheck em `/api/health`).
+1. **Backend no Render (grátis):**
+   - Acesse [dashboard.render.com](https://dashboard.render.com) → **New** → **Blueprint** → selecione o repositório `kellymariah/comparador-mercados`.
+   - O Render detecta automaticamente o `render.yaml` e sobe o backend em uma URL HTTPS (ex.: `https://comparador-mercados.onrender.com`).
+2. **Frontend na Hostinger (seu domínio):**
+   - Abra `public/config.js` e coloque a URL gerada pelo Render:
+     ```js
+     window.API_BASE = "https://comparador-mercados.onrender.com";
+     ```
+   - Envie todos os arquivos de dentro de `public/` para a pasta `public_html/` da Hostinger.
+
+### Render / Railway / Fly.io (completo)
+
+Conecte o repositório GitHub escolhendo deploy via **`Dockerfile`** ou **`render.yaml`** (healthcheck em `/api/health`).
 
 ### Frontend no GitHub Pages (opcional)
 
-Se hospedar apenas `public/` no GitHub Pages, defina `window.API_BASE = "https://sua-api.com"` antes de carregar `app.js` e configure `CORS_ORIGIN` no servidor.
+Edite `public/config.js` com a URL da sua API e publique a pasta `public/` no GitHub Pages.
 
 ## Empacotar para a Google Play Store (PWA + TWA)
 
