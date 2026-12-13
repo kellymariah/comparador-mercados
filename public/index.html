@@ -1,0 +1,162 @@
+<!doctype html>
+<html lang="pt-BR">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Comparador de Supermercados</title>
+    <link rel="stylesheet" href="/styles.css" />
+  </head>
+  <body>
+    <header class="topbar">
+      <div class="container topbar-inner">
+        <div>
+          <h1>Comparador de Supermercados</h1>
+          <p class="subtitle">Cobertura multi-estado (SP, RJ, MG, SC, PR e mais) · Preços reais por CEP, R$/kg ou R$/L e frete</p>
+        </div>
+        <div class="cep-box">
+          <label for="cep-input">Seu CEP</label>
+          <div class="cep-row">
+            <input id="cep-input" type="text" maxlength="9" placeholder="01310-100" value="01310-100" />
+            <button id="cep-check-btn" class="btn btn-secondary">Verificar CEP</button>
+          </div>
+          <div id="cep-status" class="cep-status"></div>
+        </div>
+      </div>
+      <div class="container">
+        <div id="retailer-badges" class="retailer-badges"></div>
+      </div>
+    </header>
+
+    <main class="container layout">
+      <section class="panel list-panel">
+        <div class="panel-header">
+          <h2>Lista de compras (<span id="list-count">0</span>)</h2>
+          <div class="panel-actions">
+            <button id="load-preset-btn" class="btn btn-ghost">Cesta básica SP (15)</button>
+            <button id="save-list-btn" class="btn btn-ghost">Salvar lista</button>
+            <button id="clear-list-btn" class="btn btn-ghost danger">Limpar</button>
+          </div>
+        </div>
+
+        <div class="add-item-box">
+          <div class="search-wrap">
+            <input
+              id="item-search"
+              type="text"
+              placeholder="Buscar produto (ex: arroz camil 5kg, leite integral 1l)..."
+              autocomplete="off"
+            />
+            <div id="suggestions-box" class="suggestions hidden"></div>
+          </div>
+          <div class="add-controls">
+            <label class="qty-label">
+              Qtd
+              <input id="item-qty" type="number" min="1" max="50" value="1" />
+            </label>
+            <label class="check-label">
+              <input id="item-equiv" type="checkbox" checked />
+              Aceitar equivalente
+            </label>
+            <button id="add-item-btn" class="btn btn-secondary">Adicionar</button>
+          </div>
+        </div>
+
+        <div id="saved-lists-bar" class="saved-lists hidden"></div>
+
+        <ul id="shopping-list" class="shopping-list"></ul>
+
+        <div class="compare-footer">
+          <button id="compare-btn" class="btn btn-primary btn-lg">Comparar preços</button>
+          <button id="refresh-btn" class="btn btn-secondary" title="Ignora cache e consulta os mercados ao vivo">
+            Atualizar ao vivo
+          </button>
+        </div>
+
+        <div id="active-alerts-box" class="active-alerts hidden">
+          <div class="active-alerts-title">Alertas de preço ativos</div>
+          <ul id="active-alerts-list"></ul>
+        </div>
+      </section>
+
+      <section class="panel results-panel">
+        <div class="panel-header">
+          <div>
+            <h2>Comparativo de preços</h2>
+            <div id="compare-meta" class="compare-meta"></div>
+          </div>
+          <div id="export-actions" class="panel-actions hidden">
+            <button id="copy-whatsapp-btn" class="btn btn-secondary btn-sm">Copiar resumo</button>
+            <button id="export-csv-btn" class="btn btn-secondary btn-sm">Exportar CSV</button>
+          </div>
+        </div>
+
+        <div id="results-empty" class="empty-state">
+          Informe seu CEP, monte sua lista ou carregue a <strong>Cesta básica SP</strong> e clique em
+          <strong>Comparar preços</strong>.
+        </div>
+
+        <div id="results-loading" class="loading-state hidden">
+          <div class="spinner"></div>
+          <p>Consultando catálogos e simulando frete nos supermercados da região...</p>
+        </div>
+
+        <div id="results-error" class="error-banner hidden"></div>
+
+        <div id="results-content" class="hidden">
+          <div id="alerts-triggered" class="alerts-banner hidden"></div>
+          <div id="split-basket-banner" class="split-banner hidden"></div>
+
+          <div class="toolbar">
+            <div class="toolbar-group">
+              <label for="sort-select" class="toolbar-label">Ordenar mercados:</label>
+              <select id="sort-select" class="select-sm">
+                <option value="total">Menor total c/ frete</option>
+                <option value="subtotal">Menor subtotal</option>
+                <option value="coverage">Mais itens encontrados</option>
+              </select>
+            </div>
+            <div class="toolbar-group">
+              <label for="item-filter-select" class="toolbar-label">Filtrar itens:</label>
+              <select id="item-filter-select" class="select-sm">
+                <option value="all">Todos os itens</option>
+                <option value="promo">Somente ofertas</option>
+                <option value="missing">Com indisponíveis</option>
+              </select>
+              <input id="table-search" type="search" class="input-sm" placeholder="Filtrar por nome..." />
+            </div>
+            <div class="toolbar-group view-toggle">
+              <button id="view-table-btn" class="btn btn-secondary btn-sm active" type="button">Tabela</button>
+              <button id="view-cards-btn" class="btn btn-secondary btn-sm" type="button">Cards</button>
+            </div>
+          </div>
+
+          <div id="retailer-filter-chips" class="filter-chips"></div>
+
+          <div id="summary-cards" class="summary-cards"></div>
+
+          <h3 class="section-title">Detalhamento por item (<span id="visible-items-count">0</span>)</h3>
+
+          <div id="table-view-wrap" class="table-wrap">
+            <table id="comparison-table" class="comparison-table"></table>
+          </div>
+
+          <div id="cards-view-wrap" class="item-cards hidden"></div>
+        </div>
+      </section>
+    </main>
+
+    <div id="history-modal" class="modal hidden">
+      <div class="modal-card">
+        <div class="modal-header">
+          <h3 id="history-title">Histórico de preços</h3>
+          <button id="history-close" class="remove-btn" title="Fechar">×</button>
+        </div>
+        <div id="history-body" class="modal-body"></div>
+      </div>
+    </div>
+
+    <div id="toast" class="toast hidden"></div>
+
+    <script type="module" src="/app.js"></script>
+  </body>
+</html>

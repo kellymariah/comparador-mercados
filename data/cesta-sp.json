@@ -1,0 +1,94 @@
+[
+  {
+    "id": "arroz-camil-5kg",
+    "query": "arroz branco camil tipo 1 5kg",
+    "ean": "7896006711155",
+    "quantity": 1,
+    "allowEquivalent": true
+  },
+  {
+    "id": "feijao-carioca-1kg",
+    "query": "feijao carioca camil 1kg",
+    "quantity": 2,
+    "allowEquivalent": true
+  },
+  {
+    "id": "oleo-soja-900ml",
+    "query": "oleo de soja liza 900ml",
+    "ean": "7896036090244",
+    "quantity": 2,
+    "allowEquivalent": true
+  },
+  {
+    "id": "acucar-refinado-1kg",
+    "query": "acucar refinado uniao 1kg",
+    "quantity": 1,
+    "allowEquivalent": true
+  },
+  {
+    "id": "cafe-torrado-500g",
+    "query": "cafe pilao tradicional 500g",
+    "quantity": 1,
+    "allowEquivalent": true
+  },
+  {
+    "id": "leite-integral-1l",
+    "query": "leite integral italac 1l",
+    "quantity": 4,
+    "allowEquivalent": true
+  },
+  {
+    "id": "macarrao-espaguete-500g",
+    "query": "macarrao espaguete barilla 500g",
+    "quantity": 2,
+    "allowEquivalent": true
+  },
+  {
+    "id": "molho-tomate-300g",
+    "query": "molho de tomate heinz tradicional 300g",
+    "quantity": 2,
+    "allowEquivalent": true
+  },
+  {
+    "id": "farinha-trigo-1kg",
+    "query": "farinha de trigo dona benta 1kg",
+    "quantity": 1,
+    "allowEquivalent": true
+  },
+  {
+    "id": "detergente-500ml",
+    "query": "detergente liquido ype neutro 500ml",
+    "quantity": 2,
+    "allowEquivalent": true
+  },
+  {
+    "id": "sabao-po-1600g",
+    "query": "sabao em po omo lavagem perfeita 1,6kg",
+    "quantity": 1,
+    "allowEquivalent": true
+  },
+  {
+    "id": "papel-higienico-12",
+    "query": "papel higienico neve folha dupla 12 rolos",
+    "quantity": 1,
+    "allowEquivalent": true
+  },
+  {
+    "id": "manteiga-200g",
+    "query": "manteiga aviacao com sal 200g",
+    "quantity": 1,
+    "allowEquivalent": true
+  },
+  {
+    "id": "leite-condensado-395g",
+    "query": "leite condensado moca 395g",
+    "quantity": 2,
+    "allowEquivalent": true
+  },
+  {
+    "id": "refrigerante-cola-2l",
+    "query": "refrigerante coca cola 2l",
+    "quantity": 2,
+    "allowEquivalent": true
+  }
+]

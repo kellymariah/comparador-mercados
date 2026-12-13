@@ -1,0 +1,888 @@
+const state = {
+  cep: "01310100",
+  cepInfo: null,
+  regions: [],
+  items: [],
+  savedLists: [],
+  activeAlerts: [],
+  lastComparison: null,
+  selectedRetailers: new Set(),
+  sortBy: "total",
+  itemFilter: "all",
+  tableSearch: "",
+  viewMode: window.innerWidth <= 768 ? "cards" : "table",
+};
+
+const els = {
+  cepInput: document.getElementById("cep-input"),
+  cepCheckBtn: document.getElementById("cep-check-btn"),
+  cepStatus: document.getElementById("cep-status"),
+  retailerBadges: document.getElementById("retailer-badges"),
+  listCount: document.getElementById("list-count"),
+  itemSearch: document.getElementById("item-search"),
+  suggestionsBox: document.getElementById("suggestions-box"),
+  itemQty: document.getElementById("item-qty"),
+  itemEquiv: document.getElementById("item-equiv"),
+  addItemBtn: document.getElementById("add-item-btn"),
+  loadPresetBtn: document.getElementById("load-preset-btn"),
+  saveListBtn: document.getElementById("save-list-btn"),
+  clearListBtn: document.getElementById("clear-list-btn"),
+  savedListsBar: document.getElementById("saved-lists-bar"),
+  shoppingList: document.getElementById("shopping-list"),
+  compareBtn: document.getElementById("compare-btn"),
+  refreshBtn: document.getElementById("refresh-btn"),
+  activeAlertsBox: document.getElementById("active-alerts-box"),
+  activeAlertsList: document.getElementById("active-alerts-list"),
+  compareMeta: document.getElementById("compare-meta"),
+  exportActions: document.getElementById("export-actions"),
+  copyWhatsappBtn: document.getElementById("copy-whatsapp-btn"),
+  exportCsvBtn: document.getElementById("export-csv-btn"),
+  resultsEmpty: document.getElementById("results-empty"),
+  resultsLoading: document.getElementById("results-loading"),
+  resultsError: document.getElementById("results-error"),
+  resultsContent: document.getElementById("results-content"),
+  alertsTriggered: document.getElementById("alerts-triggered"),
+  splitBasketBanner: document.getElementById("split-basket-banner"),
+  sortSelect: document.getElementById("sort-select"),
+  itemFilterSelect: document.getElementById("item-filter-select"),
+  tableSearch: document.getElementById("table-search"),
+  viewTableBtn: document.getElementById("view-table-btn"),
+  viewCardsBtn: document.getElementById("view-cards-btn"),
+  retailerFilterChips: document.getElementById("retailer-filter-chips"),
+  summaryCards: document.getElementById("summary-cards"),
+  visibleItemsCount: document.getElementById("visible-items-count"),
+  tableViewWrap: document.getElementById("table-view-wrap"),
+  comparisonTable: document.getElementById("comparison-table"),
+  cardsViewWrap: document.getElementById("cards-view-wrap"),
+  historyModal: document.getElementById("history-modal"),
+  historyTitle: document.getElementById("history-title"),
+  historyBody: document.getElementById("history-body"),
+  historyClose: document.getElementById("history-close"),
+  toast: document.getElementById("toast"),
+};
+
+function brl(v) {
+  return `R$ ${Number(v).toFixed(2).replace(".", ",")}`;
+}
+
+function escapeHtml(str) {
+  return String(str ?? "")
+    .replace(/&/g, "&amp;")
+    .replace(/</g, "&lt;")
+    .replace(/>/g, "&gt;")
+    .replace(/"/g, "&quot;");
+}
+
+function formatTime(iso) {
+  try {
+    return new Date(iso).toLocaleTimeString("pt-BR", { hour: "2-digit", minute: "2-digit" });
+  } catch {
+    return "";
+  }
+}
+
+let toastTimer = null;
+function showToast(msg) {
+  els.toast.textContent = msg;
+  els.toast.classList.remove("hidden");
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(() => els.toast.classList.add("hidden"), 2600);
+}
+
+async function checkCep() {
+  const raw = els.cepInput.value.replace(/\D/g, "");
+  if (raw.length !== 8) {
+    els.cepStatus.textContent = "Informe um CEP válido com 8 dígitos.";
+    return;
+  }
+  state.cep = raw;
+  els.cepStatus.textContent = "Consultando CEP e supermercados da região...";
+  try {
+    const res = await fetch(`/api/cep/${raw}`);
+    const data = await res.json();
+    if (!res.ok) throw new Error(data.error || "Erro ao consultar CEP");
+    state.cepInfo = data.cepInfo;
+    state.regions = data.regions;
+    els.cepStatus.textContent = `${data.cepInfo.neighborhood ? `${data.cepInfo.neighborhood}, ` : ""}${data.cepInfo.city}/${data.cepInfo.state}`;
+    renderRetailerBadges();
+  } catch (err) {
+    els.cepStatus.textContent = err.message;
+    els.retailerBadges.innerHTML = "";
+  }
+}
+
+function renderRetailerBadges() {
+  els.retailerBadges.innerHTML = state.regions
+    .map(
+      (r) =>
+        `<span class="badge ${r.available ? "ok" : "off"}" title="${escapeHtml(r.reason || "Atende este CEP")}">${
+          r.available ? "●" : "✕"
+        } ${escapeHtml(r.retailerName)}</span>`,
+    )
+    .join("");
+}
+
+function renderShoppingList() {
+  els.listCount.textContent = String(state.items.length);
+  if (state.items.length === 0) {
+    els.shoppingList.innerHTML = `<li style="color: var(--muted); font-size: 0.85rem; padding: 14px 4px;">Sua lista está vazia. Busque produtos acima ou carregue a Cesta básica SP.</li>`;
+    return;
+  }
+
+  els.shoppingList.innerHTML = state.items
+    .map(
+      (item, idx) => `
+      <li>
+        <div class="item-info">
+          <div class="item-title">${escapeHtml(item.query)}</div>
+          <div class="item-sub">
+            ${item.ean ? `EAN ${escapeHtml(item.ean)} · ` : ""}${
+              item.allowEquivalent === false ? "Somente marca exata" : "Aceita equivalente"
+            }
+          </div>
+        </div>
+        <input class="qty-mini" type="number" min="1" max="50" value="${item.quantity}" data-qty-idx="${idx}" />
+        <button class="remove-btn" data-remove-idx="${idx}" title="Remover">×</button>
+      </li>
+    `,
+    )
+    .join("");
+
+  els.shoppingList.querySelectorAll("[data-qty-idx]").forEach((input) => {
+    input.addEventListener("change", (e) => {
+      const idx = Number(e.target.dataset.qtyIdx);
+      state.items[idx].quantity = Math.max(1, Number(e.target.value) || 1);
+    });
+  });
+
+  els.shoppingList.querySelectorAll("[data-remove-idx]").forEach((btn) => {
+    btn.addEventListener("click", (e) => {
+      const idx = Number(e.target.dataset.removeIdx);
+      state.items.splice(idx, 1);
+      renderShoppingList();
+    });
+  });
+}
+
+function addItemToList({ query, ean, quantity, allowEquivalent }) {
+  const trimmed = query.trim();
+  if (!trimmed) return;
+  state.items.push({
+    id: `item-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+    query: trimmed,
+    ean: ean || undefined,
+    quantity: Math.max(1, Number(quantity) || 1),
+    allowEquivalent: allowEquivalent !== false,
+  });
+  renderShoppingList();
+}
+
+let searchTimer = null;
+els.itemSearch.addEventListener("input", () => {
+  clearTimeout(searchTimer);
+  const q = els.itemSearch.value.trim();
+  if (q.length < 3) {
+    els.suggestionsBox.classList.add("hidden");
+    return;
+  }
+  searchTimer = setTimeout(async () => {
+    try {
+      const res = await fetch(`/api/search?cep=${encodeURIComponent(state.cep)}&q=${encodeURIComponent(q)}`);
+      const data = await res.json();
+      const list = data.suggestions || [];
+      if (list.length === 0) {
+        els.suggestionsBox.classList.add("hidden");
+        return;
+      }
+      els.suggestionsBox.innerHTML = list
+        .map(
+          (s, idx) => `
+          <div class="suggestion-item" data-sug-idx="${idx}">
+            ${s.imageUrl ? `<img src="${escapeHtml(s.imageUrl)}" alt="" />` : ""}
+            <div class="suggestion-meta">
+              <div class="suggestion-name">${escapeHtml(s.name)}</div>
+              <div class="suggestion-sub">
+                ${escapeHtml(s.pkgLabel)} · ${brl(s.samplePrice)} (${escapeHtml(s.sampleRetailer)})${
+                  s.ean ? ` · EAN ${escapeHtml(s.ean)}` : ""
+                }
+              </div>
+            </div>
+          </div>
+        `,
+        )
+        .join("");
+      els.suggestionsBox.classList.remove("hidden");
+
+      els.suggestionsBox.querySelectorAll("[data-sug-idx]").forEach((el) => {
+        el.addEventListener("click", () => {
+          const picked = list[Number(el.dataset.sugIdx)];
+          addItemToList({
+            query: picked.name,
+            ean: picked.ean,
+            quantity: els.itemQty.value,
+            allowEquivalent: els.itemEquiv.checked,
+          });
+          els.itemSearch.value = "";
+          els.suggestionsBox.classList.add("hidden");
+        });
+      });
+    } catch {
+      els.suggestionsBox.classList.add("hidden");
+    }
+  }, 350);
+});
+
+document.addEventListener("click", (e) => {
+  if (!e.target.closest(".search-wrap")) {
+    els.suggestionsBox.classList.add("hidden");
+  }
+});
+
+els.addItemBtn.addEventListener("click", () => {
+  addItemToList({
+    query: els.itemSearch.value,
+    quantity: els.itemQty.value,
+    allowEquivalent: els.itemEquiv.checked,
+  });
+  els.itemSearch.value = "";
+  els.suggestionsBox.classList.add("hidden");
+});
+
+els.itemSearch.addEventListener("keydown", (e) => {
+  if (e.key === "Enter") {
+    e.preventDefault();
+    els.addItemBtn.click();
+  }
+});
+
+els.loadPresetBtn.addEventListener("click", async () => {
+  const res = await fetch("/api/preset/cesta-sp");
+  const data = await res.json();
+  state.items = data.items || [];
+  renderShoppingList();
+});
+
+els.clearListBtn.addEventListener("click", () => {
+  state.items = [];
+  renderShoppingList();
+});
+
+async function loadSavedLists() {
+  try {
+    const res = await fetch("/api/lists");
+    const data = await res.json();
+    state.savedLists = data.lists || [];
+    if (state.savedLists.length === 0) {
+      els.savedListsBar.classList.add("hidden");
+      return;
+    }
+    els.savedListsBar.classList.remove("hidden");
+    els.savedListsBar.innerHTML = state.savedLists
+      .map(
+        (l, idx) =>
+          `<button class="btn btn-secondary btn-sm" data-load-list="${idx}">${escapeHtml(l.name)} (${l.items.length})</button>`,
+      )
+      .join("");
+
+    els.savedListsBar.querySelectorAll("[data-load-list]").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        const picked = state.savedLists[Number(btn.dataset.loadList)];
+        state.items = structuredClone(picked.items);
+        els.cepInput.value = picked.cep;
+        renderShoppingList();
+        void checkCep();
+      });
+    });
+  } catch {
+    // ignore
+  }
+}
+
+async function loadActiveAlerts() {
+  try {
+    const res = await fetch("/api/alerts");
+    const data = await res.json();
+    state.activeAlerts = data.alerts || [];
+    if (state.activeAlerts.length === 0) {
+      els.activeAlertsBox.classList.add("hidden");
+      return;
+    }
+    els.activeAlertsBox.classList.remove("hidden");
+    els.activeAlertsList.innerHTML = state.activeAlerts
+      .map(
+        (a) => `
+        <li>
+          <span>${escapeHtml(a.query)} &le; <strong>${brl(a.targetPrice)}</strong></span>
+          <button class="remove-btn" data-del-alert="${escapeHtml(a.id)}" title="Remover alerta">×</button>
+        </li>
+      `,
+      )
+      .join("");
+    els.activeAlertsList.querySelectorAll("[data-del-alert]").forEach((btn) => {
+      btn.addEventListener("click", async () => {
+        await fetch(`/api/alerts/${encodeURIComponent(btn.dataset.delAlert)}`, { method: "DELETE" });
+        await loadActiveAlerts();
+        showToast("Alerta removido");
+      });
+    });
+  } catch {
+    // ignore
+  }
+}
+
+els.saveListBtn.addEventListener("click", async () => {
+  if (state.items.length === 0) return;
+  const name = prompt("Nome para salvar esta lista:", `Compras ${new Date().toLocaleDateString("pt-BR")}`);
+  if (!name) return;
+  await fetch("/api/lists", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ name, cep: state.cep, items: state.items }),
+  });
+  await loadSavedLists();
+  showToast("Lista salva!");
+});
+
+async function runComparison(forceRefresh = false) {
+  if (state.items.length === 0) {
+    els.resultsError.textContent = "Adicione pelo menos 1 item antes de comparar.";
+    els.resultsError.classList.remove("hidden");
+    return;
+  }
+
+  const rawCep = els.cepInput.value.replace(/\D/g, "");
+  if (rawCep.length !== 8) {
+    els.resultsError.textContent = "Informe um CEP válido com 8 dígitos.";
+    els.resultsError.classList.remove("hidden");
+    return;
+  }
+  state.cep = rawCep;
+
+  els.resultsError.classList.add("hidden");
+  els.resultsEmpty.classList.add("hidden");
+  els.resultsContent.classList.add("hidden");
+  els.exportActions.classList.add("hidden");
+  els.resultsLoading.classList.remove("hidden");
+  els.compareBtn.disabled = true;
+  els.refreshBtn.disabled = true;
+
+  try {
+    const res = await fetch("/api/compare", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        cep: state.cep,
+        items: state.items,
+        forceRefresh,
+      }),
+    });
+    const data = await res.json();
+    if (!res.ok) throw new Error(data.error || "Erro ao comparar preços");
+
+    state.lastComparison = data;
+    state.cepInfo = data.cepInfo;
+    state.regions = data.allRegions || data.results.map((r) => r.region);
+
+    // Pre-select retailers that found at least 1 item (or all if none)
+    const withHits = data.results.filter((r) => r.foundCount > 0);
+    state.selectedRetailers = new Set((withHits.length > 0 ? withHits : data.results).map((r) => r.retailerSlug));
+
+    renderRetailerBadges();
+    renderComparison();
+  } catch (err) {
+    els.resultsError.textContent = err.message;
+    els.resultsError.classList.remove("hidden");
+  } finally {
+    els.resultsLoading.classList.add("hidden");
+    els.compareBtn.disabled = false;
+    els.refreshBtn.disabled = false;
+  }
+}
+
+function getFilteredSortedResults() {
+  if (!state.lastComparison) return [];
+  const list = state.lastComparison.results.filter((r) => state.selectedRetailers.has(r.retailerSlug));
+
+  return [...list].sort((a, b) => {
+    if (a.foundCount === 0 && b.foundCount > 0) return 1;
+    if (b.foundCount === 0 && a.foundCount > 0) return -1;
+    if (state.sortBy === "coverage") {
+      if (b.foundCount !== a.foundCount) return b.foundCount - a.foundCount;
+      return a.itemsSubtotal - b.itemsSubtotal;
+    }
+    if (state.sortBy === "subtotal") {
+      return a.itemsSubtotal - b.itemsSubtotal;
+    }
+    const totalA = a.totalWithDelivery ?? a.itemsSubtotal;
+    const totalB = b.totalWithDelivery ?? b.itemsSubtotal;
+    return totalA - totalB;
+  });
+}
+
+function getFilteredItemIndices(results) {
+  const search = state.tableSearch.trim().toLowerCase();
+  const indices = [];
+  for (let i = 0; i < state.items.length; i++) {
+    const item = state.items[i];
+    if (search && !item.query.toLowerCase().includes(search)) continue;
+
+    if (state.itemFilter === "promo") {
+      const hasPromo = results.some((r) => r.items[i]?.offer?.isPromo);
+      if (!hasPromo) continue;
+    } else if (state.itemFilter === "missing") {
+      const hasMissing = results.some((r) => !r.items[i]?.offer);
+      if (!hasMissing) continue;
+    }
+    indices.push(i);
+  }
+  return indices;
+}
+
+function syncViewToggleButtons() {
+  els.viewTableBtn.classList.toggle("active", state.viewMode === "table");
+  els.viewCardsBtn.classList.toggle("active", state.viewMode === "cards");
+  els.tableViewWrap.classList.toggle("hidden", state.viewMode !== "table");
+  els.cardsViewWrap.classList.toggle("hidden", state.viewMode !== "cards");
+}
+
+function renderComparison() {
+  const data = state.lastComparison;
+  if (!data) return;
+
+  const { cepInfo, splitBasket, triggeredAlerts } = data;
+  els.compareMeta.textContent = `CEP ${cepInfo.cep} (${cepInfo.city}/${cepInfo.state}) · Atualizado às ${formatTime(data.comparedAt)}`;
+  els.resultsContent.classList.remove("hidden");
+  els.exportActions.classList.remove("hidden");
+  syncViewToggleButtons();
+
+  // Retailer filter chips
+  els.retailerFilterChips.innerHTML = data.results
+    .map((r) => {
+      const selected = state.selectedRetailers.has(r.retailerSlug);
+      return `<button type="button" class="chip ${selected ? "selected" : ""}" data-toggle-retailer="${escapeHtml(r.retailerSlug)}">${
+        selected ? "✓" : "+"
+      } ${escapeHtml(r.retailerName)} (${r.foundCount}/${state.items.length})</button>`;
+    })
+    .join("");
+
+  els.retailerFilterChips.querySelectorAll("[data-toggle-retailer]").forEach((btn) => {
+    btn.addEventListener("click", () => {
+      const slug = btn.dataset.toggleRetailer;
+      if (state.selectedRetailers.has(slug)) {
+        if (state.selectedRetailers.size > 1) state.selectedRetailers.delete(slug);
+      } else {
+        state.selectedRetailers.add(slug);
+      }
+      renderComparison();
+    });
+  });
+
+  if (triggeredAlerts && triggeredAlerts.length > 0) {
+    els.alertsTriggered.classList.remove("hidden");
+    els.alertsTriggered.innerHTML =
+      `<strong>Alertas de preço atingidos:</strong><br/>` +
+      triggeredAlerts
+        .map(
+          (t) =>
+            `• <strong>${escapeHtml(t.productName)}</strong> por <strong>${brl(t.currentPrice)}</strong> em ${escapeHtml(
+              t.retailerName,
+            )} (alvo: ${brl(t.alert.targetPrice)}) — <a href="${escapeHtml(t.url)}" target="_blank" rel="noopener noreferrer">ver oferta</a>`,
+        )
+        .join("<br/>");
+  } else {
+    els.alertsTriggered.classList.add("hidden");
+  }
+
+  if (splitBasket && splitBasket.coveredCount > 0 && splitBasket.storesUsed.length > 1) {
+    els.splitBasketBanner.classList.remove("hidden");
+    const savingsText =
+      splitBasket.savingsVsBestSingle && splitBasket.savingsVsBestSingle > 0
+        ? ` (economia de <strong>${brl(splitBasket.savingsVsBestSingle)}</strong> nos itens em relação à compra em 1 único mercado)`
+        : "";
+    els.splitBasketBanner.innerHTML = `<strong>Compra dividida (${splitBasket.coveredCount}/${splitBasket.totalItems} itens):</strong> menor soma combinada de <strong>${brl(
+      splitBasket.splitSubtotal,
+    )}</strong> dividindo entre ${escapeHtml(splitBasket.storesUsed.join(", "))}${savingsText}.`;
+  } else {
+    els.splitBasketBanner.classList.add("hidden");
+  }
+
+  const results = getFilteredSortedResults();
+  const bestSlug = results.find((r) => r.foundCount > 0)?.retailerSlug;
+
+  els.summaryCards.innerHTML = results
+    .map((r) => {
+      const isBest = r.retailerSlug === bestSlug;
+      const freteLabel = r.shipping.cheapestDelivery
+        ? `${brl(r.shipping.cheapestDelivery.price)} (${escapeHtml(r.shipping.cheapestDelivery.name)})`
+        : r.shipping.supported
+          ? "Retirada / Indisponível"
+          : "Calculado no checkout";
+      const totalLabel =
+        r.totalWithDelivery !== null
+          ? brl(r.totalWithDelivery)
+          : r.foundCount > 0
+            ? `${brl(r.itemsSubtotal)} + frete`
+            : "Indisponível";
+
+      return `
+        <div class="card ${isBest ? "best" : ""}">
+          <div class="card-top">
+            <span class="card-name">${escapeHtml(r.retailerName)}</span>
+            <span class="badge ${r.fromCache ? "" : "ok"}">${r.fromCache ? "cache" : "ao vivo"} · ${formatTime(r.collectedAt)}</span>
+          </div>
+          <div class="card-total">${totalLabel}</div>
+          <div class="card-line">Itens encontrados: <strong>${r.foundCount}/${state.items.length}</strong> (${r.exactEanCount} EAN exato)</div>
+          <div class="card-line">Subtotal dos itens: ${brl(r.itemsSubtotal)}</div>
+          <div class="card-line">Frete: ${freteLabel}</div>
+          ${r.shipping.note ? `<div class="card-warn">${escapeHtml(r.shipping.note)}</div>` : ""}
+        </div>
+      `;
+    })
+    .join("");
+
+  const visibleIndices = getFilteredItemIndices(results);
+  els.visibleItemsCount.textContent = String(visibleIndices.length);
+
+  renderTableView(results, visibleIndices);
+  renderCardsView(results, visibleIndices);
+  bindRowActions();
+}
+
+function renderTableView(results, visibleIndices) {
+  const headerCells = results.map((r) => `<th>${escapeHtml(r.retailerName)}</th>`).join("");
+  const rowsHtml = visibleIndices
+    .map((idx) => {
+      const item = state.items[idx];
+      let minPrice = Infinity;
+      for (const r of results) {
+        const m = r.items[idx];
+        if (m?.offer && m.offer.price < minPrice) minPrice = m.offer.price;
+      }
+
+      const cells = results
+        .map((r) => {
+          const m = r.items[idx];
+          if (!m || !m.offer) {
+            return `<td><span class="tag tag-miss">Indisponível</span><div class="cell-unit">${escapeHtml(m?.note || "")}</div></td>`;
+          }
+          const isCheapest = m.offer.price === minPrice;
+          const matchTag =
+            m.matchKind === "exact_ean"
+              ? `<span class="tag tag-ean">EAN exato</span>`
+              : `<span class="tag tag-eq">Equivalente</span>`;
+          const promoTag = m.offer.isPromo
+            ? `<span class="tag tag-promo">${escapeHtml(m.offer.promoLabel || "Oferta")}</span>`
+            : "";
+
+          return `
+            <td class="${isCheapest ? "cell-best" : ""}">
+              <div class="cell-price">${brl(m.offer.price)}${
+                item.quantity > 1 ? ` <span class="cell-unit">(x${item.quantity} = ${brl(m.lineTotal)})</span>` : ""
+              }</div>
+              <div class="cell-unit">${brl(m.offer.unitPrice)}/${escapeHtml(m.offer.pkg.baseUnit)}</div>
+              <div class="cell-name"><a href="${escapeHtml(m.offer.url)}" target="_blank" rel="noopener noreferrer">${escapeHtml(m.offer.name)}</a></div>
+              <div>${matchTag}${promoTag}</div>
+            </td>
+          `;
+        })
+        .join("");
+
+      const rowEan = item.ean || results.map((r) => r.items[idx]?.offer?.ean).find(Boolean) || "";
+      return `
+        <tr>
+          <td>
+            <strong>${escapeHtml(item.query)}</strong>
+            <div class="cell-unit">Qtd: ${item.quantity}${rowEan ? ` · EAN ${escapeHtml(rowEan)}` : ""}</div>
+            <div class="row-actions">
+              ${rowEan ? `<button class="mini-link" data-history-ean="${escapeHtml(rowEan)}" data-history-title="${escapeHtml(item.query)}">Histórico</button>` : ""}
+              <button class="mini-link" data-alert-idx="${idx}" data-alert-ean="${escapeHtml(rowEan)}" data-alert-min="${Number.isFinite(minPrice) ? minPrice.toFixed(2) : ""}">Criar alerta</button>
+            </div>
+          </td>
+          ${cells}
+        </tr>
+      `;
+    })
+    .join("");
+
+  els.comparisonTable.innerHTML = `
+    <thead>
+      <tr>
+        <th style="min-width: 190px;">Produto da lista</th>
+        ${headerCells}
+      </tr>
+    </thead>
+    <tbody>${rowsHtml || `<tr><td colspan="${results.length + 1}" style="text-align:center;color:var(--muted);">Nenhum item corresponde ao filtro atual.</td></tr>`}</tbody>
+  `;
+}
+
+function renderCardsView(results, visibleIndices) {
+  if (visibleIndices.length === 0) {
+    els.cardsViewWrap.innerHTML = `<div class="empty-state">Nenhum item corresponde ao filtro atual.</div>`;
+    return;
+  }
+
+  els.cardsViewWrap.innerHTML = visibleIndices
+    .map((idx) => {
+      const item = state.items[idx];
+      const rowEan = item.ean || results.map((r) => r.items[idx]?.offer?.ean).find(Boolean) || "";
+
+      const entries = results
+        .map((r) => ({ retailerName: r.retailerName, match: r.items[idx] }))
+        .sort((a, b) => {
+          const pa = a.match?.offer?.price ?? Infinity;
+          const pb = b.match?.offer?.price ?? Infinity;
+          return pa - pb;
+        });
+
+      const minPrice = entries[0]?.match?.offer?.price ?? Infinity;
+
+      const offersHtml = entries
+        .map(({ retailerName, match }) => {
+          if (!match || !match.offer) {
+            return `
+              <div class="offer-row">
+                <div class="offer-row-left">
+                  <strong>${escapeHtml(retailerName)}</strong>
+                  <div class="cell-unit">${escapeHtml(match?.note || "Indisponível")}</div>
+                </div>
+                <span class="tag tag-miss">Indisponível</span>
+              </div>
+            `;
+          }
+          const isBest = match.offer.price === minPrice;
+          const matchTag =
+            match.matchKind === "exact_ean"
+              ? `<span class="tag tag-ean">EAN exato</span>`
+              : `<span class="tag tag-eq">Equivalente</span>`;
+          const promoTag = match.offer.isPromo
+            ? `<span class="tag tag-promo">${escapeHtml(match.offer.promoLabel || "Oferta")}</span>`
+            : "";
+
+          return `
+            <div class="offer-row ${isBest ? "best" : ""}">
+              <div class="offer-row-left">
+                <strong>${escapeHtml(retailerName)}</strong> ${matchTag}${promoTag}
+                <div class="cell-name"><a href="${escapeHtml(match.offer.url)}" target="_blank" rel="noopener noreferrer">${escapeHtml(match.offer.name)}</a></div>
+              </div>
+              <div class="offer-row-right">
+                <div class="cell-price">${brl(match.offer.price)}</div>
+                <div class="cell-unit">${brl(match.offer.unitPrice)}/${escapeHtml(match.offer.pkg.baseUnit)}</div>
+              </div>
+            </div>
+          `;
+        })
+        .join("");
+
+      return `
+        <div class="item-card">
+          <div class="item-card-header">
+            <div>
+              <strong>${escapeHtml(item.query)}</strong>
+              <div class="cell-unit">Qtd: ${item.quantity}${rowEan ? ` · EAN ${escapeHtml(rowEan)}` : ""}</div>
+            </div>
+            <div class="row-actions">
+              ${rowEan ? `<button class="mini-link" data-history-ean="${escapeHtml(rowEan)}" data-history-title="${escapeHtml(item.query)}">Histórico</button>` : ""}
+              <button class="mini-link" data-alert-idx="${idx}" data-alert-ean="${escapeHtml(rowEan)}" data-alert-min="${Number.isFinite(minPrice) ? minPrice.toFixed(2) : ""}">Criar alerta</button>
+            </div>
+          </div>
+          <div class="item-card-offers">${offersHtml}</div>
+        </div>
+      `;
+    })
+    .join("");
+}
+
+function bindRowActions() {
+  document.querySelectorAll("[data-history-ean]").forEach((btn) => {
+    btn.addEventListener("click", () => {
+      void openHistoryModal(btn.dataset.historyEan, btn.dataset.historyTitle);
+    });
+  });
+
+  document.querySelectorAll("[data-alert-idx]").forEach((btn) => {
+    btn.addEventListener("click", async () => {
+      const idx = Number(btn.dataset.alertIdx);
+      const item = state.items[idx];
+      const suggested = btn.dataset.alertMin
+        ? (Number(btn.dataset.alertMin) * 0.95).toFixed(2)
+        : "";
+      const raw = prompt(
+        `Avisar quando "${item.query}" ficar igual ou abaixo de (R$):`,
+        suggested,
+      );
+      if (!raw) return;
+      const targetPrice = Number.parseFloat(raw.replace(",", "."));
+      if (!Number.isFinite(targetPrice) || targetPrice <= 0) return;
+      await fetch("/api/alerts", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          query: item.query,
+          ean: btn.dataset.alertEan || null,
+          cep: state.cep,
+          targetPrice,
+        }),
+      });
+      await loadActiveAlerts();
+      showToast(`Alerta salvo: ${item.query} <= ${brl(targetPrice)}`);
+    });
+  });
+}
+
+async function openHistoryModal(ean, title) {
+  els.historyTitle.textContent = `Histórico — ${title} (EAN ${ean})`;
+  els.historyBody.innerHTML = `<p style="color:var(--muted)">Carregando histórico...</p>`;
+  els.historyModal.classList.remove("hidden");
+  try {
+    const res = await fetch(`/api/history?ean=${encodeURIComponent(ean)}`);
+    const data = await res.json();
+    const points = data.points || [];
+    if (points.length === 0) {
+      els.historyBody.innerHTML = `<p style="color:var(--muted)">Ainda não há registros históricos para este EAN.</p>`;
+      return;
+    }
+    els.historyBody.innerHTML = `
+      <table>
+        <thead>
+          <tr><th>Data</th><th>Mercado</th><th>Preço</th><th>Unitário</th></tr>
+        </thead>
+        <tbody>
+          ${points
+            .map(
+              (p) => `
+            <tr>
+              <td>${escapeHtml(p.recordedDate)}</td>
+              <td>${escapeHtml(p.retailerName)}</td>
+              <td><strong>${brl(p.price)}</strong>${p.isPromo ? ' <span class="tag tag-promo">Oferta</span>' : ""}</td>
+              <td>${brl(p.unitPrice)}/${escapeHtml(p.baseUnit)}</td>
+            </tr>
+          `,
+            )
+            .join("")}
+        </tbody>
+      </table>
+    `;
+  } catch {
+    els.historyBody.innerHTML = `<p style="color:var(--danger)">Erro ao carregar histórico.</p>`;
+  }
+}
+
+function exportCsv() {
+  if (!state.lastComparison) return;
+  const results = getFilteredSortedResults();
+  const headers = [
+    "Produto",
+    "Quantidade",
+    "EAN",
+    ...results.flatMap((r) => [`${r.retailerName} (R$)`, `${r.retailerName} (Unitário)`]),
+  ];
+
+  const rows = state.items.map((item, idx) => {
+    const rowEan = item.ean || results.map((r) => r.items[idx]?.offer?.ean).find(Boolean) || "";
+    const cols = [
+      item.query,
+      String(item.quantity),
+      rowEan,
+      ...results.flatMap((r) => {
+        const m = r.items[idx];
+        if (!m?.offer) return ["Indisponível", ""];
+        return [
+          m.offer.price.toFixed(2).replace(".", ","),
+          `${m.offer.unitPrice.toFixed(2).replace(".", ",")}/${m.offer.pkg.baseUnit}`,
+        ];
+      }),
+    ];
+    return cols.map((c) => `"${String(c).replace(/"/g, '""')}"`).join(";");
+  });
+
+  const csv = "\uFEFF" + [headers.join(";"), ...rows].join("\n");
+  const blob = new Blob([csv], { type: "text/csv;charset=utf-8;" });
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement("a");
+  a.href = url;
+  a.download = `comparativo-mercados-${state.cep}.csv`;
+  a.click();
+  URL.revokeObjectURL(url);
+  showToast("CSV exportado!");
+}
+
+async function copyWhatsappSummary() {
+  if (!state.lastComparison) return;
+  const { cepInfo, splitBasket } = state.lastComparison;
+  const results = getFilteredSortedResults();
+  const lines = [
+    `Comparativo de Supermercados — CEP ${cepInfo.cep} (${cepInfo.city}/${cepInfo.state})`,
+    `Lista com ${state.items.length} itens:`,
+    "",
+  ];
+
+  for (const r of results) {
+    const frete = r.shipping.cheapestDelivery
+      ? `frete ${brl(r.shipping.cheapestDelivery.price)}`
+      : r.shipping.supported
+        ? "retirada/indisp."
+        : "frete no checkout";
+    const total = r.totalWithDelivery !== null ? brl(r.totalWithDelivery) : `${brl(r.itemsSubtotal)} + frete`;
+    lines.push(`• ${r.retailerName}: ${total} (${r.foundCount}/${state.items.length} itens, ${frete})`);
+  }
+
+  if (splitBasket && splitBasket.storesUsed.length > 1) {
+    lines.push("");
+    lines.push(
+      `Compra dividida (${splitBasket.coveredCount}/${splitBasket.totalItems}): ${brl(splitBasket.splitSubtotal)} (${splitBasket.storesUsed.join(" + ")})`,
+    );
+  }
+
+  try {
+    await navigator.clipboard.writeText(lines.join("\n"));
+    showToast("Resumo copiado para a área de transferência!");
+  } catch {
+    prompt("Copie o resumo abaixo:", lines.join("\n"));
+  }
+}
+
+els.sortSelect.addEventListener("change", () => {
+  state.sortBy = els.sortSelect.value;
+  renderComparison();
+});
+
+els.itemFilterSelect.addEventListener("change", () => {
+  state.itemFilter = els.itemFilterSelect.value;
+  renderComparison();
+});
+
+els.tableSearch.addEventListener("input", () => {
+  state.tableSearch = els.tableSearch.value;
+  renderComparison();
+});
+
+els.viewTableBtn.addEventListener("click", () => {
+  state.viewMode = "table";
+  syncViewToggleButtons();
+});
+
+els.viewCardsBtn.addEventListener("click", () => {
+  state.viewMode = "cards";
+  syncViewToggleButtons();
+});
+
+els.exportCsvBtn.addEventListener("click", exportCsv);
+els.copyWhatsappBtn.addEventListener("click", () => void copyWhatsappSummary());
+els.historyClose.addEventListener("click", () => els.historyModal.classList.add("hidden"));
+els.historyModal.addEventListener("click", (e) => {
+  if (e.target === els.historyModal) els.historyModal.classList.add("hidden");
+});
+
+els.cepCheckBtn.addEventListener("click", () => void checkCep());
+els.compareBtn.addEventListener("click", () => void runComparison(false));
+els.refreshBtn.addEventListener("click", () => void runComparison(true));
+
+// Bootstrap
+(async function init() {
+  await checkCep();
+  await Promise.all([loadSavedLists(), loadActiveAlerts()]);
+  const res = await fetch("/api/preset/cesta-sp");
+  const data = await res.json();
+  state.items = data.items || [];
+  renderShoppingList();
+})();

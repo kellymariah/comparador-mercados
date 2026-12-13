@@ -1,0 +1,299 @@
+import { readFileSync } from "node:fs";
+import { createServer, type IncomingMessage, type ServerResponse } from "node:http";
+import { extname, resolve } from "node:path";
+import { lookupCep } from "./cep.ts";
+import { compareBasket, computeSplitBasket, resolveRegionCached } from "./comparator.ts";
+import { getConnectorsForState } from "./connectors/registry.ts";
+import { LocalStorage, type SavedList } from "./storage.ts";
+import type { BasketItem, ProductOffer } from "./types.ts";
+
+const PORT = Number(process.env.PORT || 3000);
+const PUBLIC_DIR = resolve(process.cwd(), "public");
+const PRESET_PATH = resolve(process.cwd(), "data/cesta-sp.json");
+
+const storage = new LocalStorage();
+
+const MIME_TYPES: Record<string, string> = {
+  ".html": "text/html; charset=utf-8",
+  ".css": "text/css; charset=utf-8",
+  ".js": "application/javascript; charset=utf-8",
+  ".json": "application/json; charset=utf-8",
+  ".svg": "image/svg+xml",
+};
+
+function sendJson(res: ServerResponse, status: number, payload: unknown) {
+  const body = JSON.stringify(payload);
+  res.writeHead(status, {
+    "Content-Type": "application/json; charset=utf-8",
+    "Cache-Control": "no-store",
+  });
+  res.end(body);
+}
+
+function readJsonBody<T>(req: IncomingMessage): Promise<T> {
+  return new Promise((resolvePromise, reject) => {
+    const chunks: Buffer[] = [];
+    let total = 0;
+    req.on("data", (chunk: Buffer) => {
+      total += chunk.length;
+      if (total > 512 * 1024) {
+        reject(new Error("Payload muito grande"));
+        req.destroy();
+        return;
+      }
+      chunks.push(chunk);
+    });
+    req.on("end", () => {
+      try {
+        const text = Buffer.concat(chunks).toString("utf-8");
+        resolvePromise(JSON.parse(text || "{}") as T);
+      } catch {
+        reject(new Error("JSON inválido no corpo da requisição"));
+      }
+    });
+    req.on("error", reject);
+  });
+}
+
+function serveStatic(res: ServerResponse, urlPath: string) {
+  const cleanPath = urlPath === "/" ? "/index.html" : urlPath;
+  const fullPath = resolve(PUBLIC_DIR, `.${cleanPath}`);
+  if (!fullPath.startsWith(PUBLIC_DIR)) {
+    res.writeHead(403);
+    res.end("Forbidden");
+    return;
+  }
+  try {
+    const content = readFileSync(fullPath);
+    const ext = extname(fullPath);
+    res.writeHead(200, { "Content-Type": MIME_TYPES[ext] ?? "application/octet-stream" });
+    res.end(content);
+  } catch {
+    res.writeHead(404);
+    res.end("Not Found");
+  }
+}
+
+async function handleApi(req: IncomingMessage, res: ServerResponse, url: URL) {
+  const method = req.method ?? "GET";
+  const path = url.pathname;
+
+  try {
+    // GET /api/cep/:cep
+    if (method === "GET" && path.startsWith("/api/cep/")) {
+      const rawCep = decodeURIComponent(path.slice("/api/cep/".length));
+      const cepInfo = await lookupCep(rawCep);
+      const connectors = getConnectorsForState(cepInfo.state);
+      const regions = await Promise.all(
+        connectors.map((c) => resolveRegionCached(c, cepInfo, { storage })),
+      );
+      sendJson(res, 200, { cepInfo, regions });
+      return;
+    }
+
+    // GET /api/preset/cesta-sp
+    if (method === "GET" && path === "/api/preset/cesta-sp") {
+      const items = JSON.parse(readFileSync(PRESET_PATH, "utf-8")) as BasketItem[];
+      sendJson(res, 200, { items });
+      return;
+    }
+
+    // GET /api/search?cep=01310100&q=arroz
+    if (method === "GET" && path === "/api/search") {
+      const cep = url.searchParams.get("cep") || "01310100";
+      const q = (url.searchParams.get("q") || "").trim();
+      if (q.length < 2) {
+        sendJson(res, 200, { suggestions: [] });
+        return;
+      }
+
+      const cepInfo = await lookupCep(cep);
+      const connectors = getConnectorsForState(cepInfo.state).slice(0, 2);
+      const allOffers = await Promise.all(
+        connectors.map(async (c) => {
+          const region = await resolveRegionCached(c, cepInfo, { storage });
+          if (!region.available) return [];
+          return c.searchCandidates(region, { id: "search", query: q, quantity: 1 });
+        }),
+      );
+
+      const seen = new Set<string>();
+      const suggestions: Array<{
+        name: string;
+        brand: string | null;
+        ean: string | null;
+        imageUrl: string | null;
+        samplePrice: number;
+        sampleRetailer: string;
+        pkgLabel: string;
+      }> = [];
+
+      for (const list of allOffers) {
+        for (const o of list) {
+          if (!o.available || o.price <= 0) continue;
+          const key = o.ean ? `ean:${o.ean}` : `name:${o.name.toLowerCase().slice(0, 40)}`;
+          if (seen.has(key)) continue;
+          seen.add(key);
+          suggestions.push({
+            name: o.name,
+            brand: o.brand,
+            ean: o.ean,
+            imageUrl: o.imageUrl ?? null,
+            samplePrice: o.price,
+            sampleRetailer: o.retailerName,
+            pkgLabel: o.pkg.rawMatch ?? `${o.pkg.baseQuantity} ${o.pkg.baseUnit}`,
+          });
+          if (suggestions.length >= 10) break;
+        }
+      }
+
+      sendJson(res, 200, { suggestions });
+      return;
+    }
+
+    // POST /api/compare
+    if (method === "POST" && path === "/api/compare") {
+      const body = await readJsonBody<{
+        cep?: string;
+        items?: BasketItem[];
+        forceRefresh?: boolean;
+      }>(req);
+
+      if (!body.cep) {
+        sendJson(res, 400, { error: "Informe o CEP." });
+        return;
+      }
+      if (!Array.isArray(body.items) || body.items.length === 0) {
+        sendJson(res, 400, { error: "Adicione pelo menos 1 item na lista de compras." });
+        return;
+      }
+
+      const cepInfo = await lookupCep(body.cep);
+      const connectors = getConnectorsForState(cepInfo.state);
+      const allResults = await compareBasket(connectors, cepInfo, body.items, {
+        storage,
+        forceRefresh: Boolean(body.forceRefresh),
+      });
+
+      const activeResults = allResults.filter((r) => r.region.available);
+      const results = activeResults.length > 0 ? activeResults : allResults;
+      const splitBasket = computeSplitBasket(body.items, results);
+
+      const matchedOffers: ProductOffer[] = [];
+      for (const r of results) {
+        for (const m of r.items) {
+          if (m.offer) matchedOffers.push(m.offer);
+        }
+      }
+      const triggeredAlerts = storage.evaluateAlerts(matchedOffers, cepInfo.cep);
+
+      sendJson(res, 200, {
+        cepInfo,
+        allRegions: allResults.map((r) => r.region),
+        results,
+        splitBasket,
+        triggeredAlerts,
+        comparedAt: new Date().toISOString(),
+      });
+      return;
+    }
+
+    // GET /api/history?ean=...
+    if (method === "GET" && path === "/api/history") {
+      const ean = url.searchParams.get("ean") || "";
+      if (!ean) {
+        sendJson(res, 400, { error: "Informe o parâmetro ean." });
+        return;
+      }
+      sendJson(res, 200, { points: storage.getPriceHistory(ean) });
+      return;
+    }
+
+    // GET /api/alerts
+    if (method === "GET" && path === "/api/alerts") {
+      sendJson(res, 200, { alerts: storage.listAlerts() });
+      return;
+    }
+
+    // POST /api/alerts
+    if (method === "POST" && path === "/api/alerts") {
+      const body = await readJsonBody<{
+        query?: string;
+        ean?: string | null;
+        cep?: string;
+        targetPrice?: number;
+      }>(req);
+      if (!body.query || !body.cep || !body.targetPrice || body.targetPrice <= 0) {
+        sendJson(res, 400, { error: "Informe query, cep e targetPrice > 0." });
+        return;
+      }
+      const alert = storage.createAlert({
+        query: body.query,
+        ean: body.ean ?? null,
+        cep: body.cep,
+        targetPrice: Number(body.targetPrice),
+      });
+      sendJson(res, 200, { alert });
+      return;
+    }
+
+    // DELETE /api/alerts/:id
+    if (method === "DELETE" && path.startsWith("/api/alerts/")) {
+      const id = decodeURIComponent(path.slice("/api/alerts/".length));
+      storage.deleteAlert(id);
+      sendJson(res, 200, { deleted: true });
+      return;
+    }
+
+    // GET /api/lists
+    if (method === "GET" && path === "/api/lists") {
+      sendJson(res, 200, { lists: storage.listSavedLists() });
+      return;
+    }
+
+    // POST /api/lists
+    if (method === "POST" && path === "/api/lists") {
+      const body = await readJsonBody<Partial<SavedList>>(req);
+      if (!body.name || !body.cep || !Array.isArray(body.items)) {
+        sendJson(res, 400, { error: "Informe name, cep e items." });
+        return;
+      }
+      const saved = storage.saveList({
+        id: body.id || `list-${Date.now()}`,
+        name: body.name,
+        cep: body.cep,
+        items: body.items,
+        updatedAt: new Date().toISOString(),
+      });
+      sendJson(res, 200, { list: saved });
+      return;
+    }
+
+    // DELETE /api/lists/:id
+    if (method === "DELETE" && path.startsWith("/api/lists/")) {
+      const id = decodeURIComponent(path.slice("/api/lists/".length));
+      storage.deleteList(id);
+      sendJson(res, 200, { deleted: true });
+      return;
+    }
+
+    sendJson(res, 404, { error: "Rota não encontrada" });
+  } catch (err) {
+    sendJson(res, 400, {
+      error: err instanceof Error ? err.message : "Erro ao processar requisição",
+    });
+  }
+}
+
+const server = createServer((req, res) => {
+  const url = new URL(req.url ?? "/", `http://${req.headers.host ?? "localhost"}`);
+  if (url.pathname.startsWith("/api/")) {
+    void handleApi(req, res, url);
+    return;
+  }
+  serveStatic(res, url.pathname);
+});
+
+server.listen(PORT, "0.0.0.0", () => {
+  console.log(`Comparador de Mercados MVP rodando em http://localhost:${PORT}`);
+});
