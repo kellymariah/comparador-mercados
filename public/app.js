@@ -26,6 +26,7 @@ const els = {
   itemAltBrands: document.getElementById("item-alt-brands"),
   suggestionsBox: document.getElementById("suggestions-box"),
   itemQty: document.getElementById("item-qty"),
+  itemSize: document.getElementById("item-size"),
   itemEquiv: document.getElementById("item-equiv"),
   addItemBtn: document.getElementById("add-item-btn"),
   pasteListBtn: document.getElementById("paste-list-btn"),
@@ -69,6 +70,10 @@ const els = {
   pasteEquiv: document.getElementById("paste-equiv"),
   pasteAppendBtn: document.getElementById("paste-append-btn"),
   pasteReplaceBtn: document.getElementById("paste-replace-btn"),
+  cartLinksModal: document.getElementById("cart-links-modal"),
+  cartLinksTitle: document.getElementById("cart-links-title"),
+  cartLinksBody: document.getElementById("cart-links-body"),
+  cartLinksClose: document.getElementById("cart-links-close"),
   toast: document.getElementById("toast"),
 };
 
@@ -158,6 +163,7 @@ function renderShoppingList() {
             <button class="mini-link" data-edit-alt="${idx}">${
               item.altBrands?.length ? "Editar 2ª marca" : "+ 2ª marca"
             }</button>
+            <button class="mini-link" data-edit-size="${idx}">Tamanho/Emb.</button>
           </div>
         </div>
         <input class="qty-mini" type="number" min="1" max="50" value="${item.quantity}" data-qty-idx="${idx}" />
@@ -189,6 +195,25 @@ function renderShoppingList() {
         .map((s) => s.trim())
         .filter(Boolean);
       state.items[idx].altBrands = parsed.length > 0 ? parsed : undefined;
+      renderShoppingList();
+    });
+  });
+
+  els.shoppingList.querySelectorAll("[data-edit-size]").forEach((btn) => {
+    btn.addEventListener("click", (e) => {
+      const idx = Number(e.target.dataset.editSize);
+      const currentQuery = state.items[idx].query;
+      const raw = prompt(
+        `Escolha a embalagem/tamanho para "${currentQuery}" (ex: 500ml, 5l, 12 rolos, 24 rolos, 1kg, 5kg):`,
+        "",
+      );
+      if (!raw || !raw.trim()) return;
+      const cleaned = currentQuery
+        .replace(/\b\d+(?:[.,]\d+)?\s*(?:kg|grs?|g|ml|lts?|litros?|l|rolos?|un(?:idades?)?)\b/gi, "")
+        .replace(/\s+/g, " ")
+        .trim();
+      state.items[idx].query = `${cleaned} ${raw.trim()}`.trim();
+      state.items[idx].ean = undefined;
       renderShoppingList();
     });
   });
@@ -293,14 +318,21 @@ document.addEventListener("click", (e) => {
 });
 
 els.addItemBtn.addEventListener("click", () => {
+  const baseQuery = els.itemSearch.value.trim();
+  const size = els.itemSize.value.trim();
+  const fullQuery =
+    size && !new RegExp(`\\b${size.replace(/\s+/g, "\\s*")}\\b`, "i").test(baseQuery)
+      ? `${baseQuery} ${size}`.trim()
+      : baseQuery;
   addItemToList({
-    query: els.itemSearch.value,
+    query: fullQuery,
     altBrands: parseAltBrandsInput(els.itemAltBrands.value),
     quantity: els.itemQty.value,
     allowEquivalent: els.itemEquiv.checked,
   });
   els.itemSearch.value = "";
   els.itemAltBrands.value = "";
+  els.itemSize.value = "";
   els.suggestionsBox.classList.add("hidden");
 });
 
@@ -580,6 +612,17 @@ function renderComparison() {
             ? `${brl(r.itemsSubtotal)} + frete`
             : "Indisponível";
 
+      const autoCartUrl = buildAutoCartUrl(r);
+      const cartActionHtml =
+        r.foundCount > 0
+          ? `<div class="card-cart-actions">${
+              autoCartUrl
+                ? `<a class="btn btn-primary btn-sm card-cart-btn" href="${escapeHtml(autoCartUrl)}" target="_blank" rel="noopener noreferrer">Montar carrinho (${r.foundCount})</a>
+                   <button class="mini-link" data-open-links="${escapeHtml(r.retailerSlug)}">Links individuais</button>`
+                : `<button class="btn btn-secondary btn-sm card-cart-btn" data-open-links="${escapeHtml(r.retailerSlug)}">Abrir itens no site (${r.foundCount})</button>`
+            }</div>`
+          : "";
+
       return `
         <div class="card ${isBest ? "best" : ""}">
           <div class="card-top">
@@ -591,6 +634,7 @@ function renderComparison() {
           <div class="card-line">Subtotal dos itens: ${brl(r.itemsSubtotal)}</div>
           <div class="card-line">Frete: ${freteLabel}</div>
           ${r.shipping.note ? `<div class="card-warn">${escapeHtml(r.shipping.note)}</div>` : ""}
+          ${cartActionHtml}
         </div>
       `;
     })
@@ -602,6 +646,50 @@ function renderComparison() {
   renderTableView(results, visibleIndices);
   renderCardsView(results, visibleIndices);
   bindRowActions();
+}
+
+function buildAutoCartUrl(r) {
+  if (r.region?.platform !== "vtex") return null;
+  const matched = (r.items || []).filter((m) => m?.offer?.externalSkuId && m.offer.url);
+  if (matched.length === 0) return null;
+  try {
+    const origin = new URL(matched[0].offer.url).origin;
+    const parts = matched.map(
+      (m) =>
+        `sku=${encodeURIComponent(m.offer.externalSkuId)}&qty=${encodeURIComponent(
+          String(m.item.quantity || 1),
+        )}&seller=${encodeURIComponent(m.offer.sellerId || "1")}&sc=1`,
+    );
+    return `${origin}/checkout/cart/add?${parts.join("&")}`;
+  } catch {
+    return null;
+  }
+}
+
+function openCartLinksModal(retailerSlug) {
+  const r = state.lastComparison?.results?.find((x) => x.retailerSlug === retailerSlug);
+  if (!r) return;
+  const matched = r.items.filter((m) => m?.offer);
+  const autoUrl = buildAutoCartUrl(r);
+  els.cartLinksTitle.textContent = `Comprar no ${r.retailerName} (${matched.length} itens)`;
+  const intro = autoUrl
+    ? `<p class="paste-hint">Este mercado aceita carrinho automático: <a href="${escapeHtml(autoUrl)}" target="_blank" rel="noopener noreferrer"><strong>Abrir carrinho preenchido</strong></a> ou abra item por item abaixo.</p>`
+    : `<p class="paste-hint">Este mercado exige adicionar os itens na sua sessão do site. Clique em cada item abaixo para abrir direto na página do produto:</p>`;
+  const listHtml = matched
+    .map(
+      (m) => `
+      <li>
+        <label>
+          <input type="checkbox" />
+          <span><strong>${m.item.quantity}x</strong> ${escapeHtml(m.offer.name)} — <strong>${brl(m.lineTotal)}</strong></span>
+        </label>
+        <a class="btn btn-secondary btn-sm card-cart-btn" href="${escapeHtml(m.offer.url)}" target="_blank" rel="noopener noreferrer">Abrir</a>
+      </li>
+    `,
+    )
+    .join("");
+  els.cartLinksBody.innerHTML = `${intro}<ul class="cart-checklist">${listHtml}</ul>`;
+  els.cartLinksModal.classList.remove("hidden");
 }
 
 function renderAltBrandSelector(retailerSlug, idx, m) {
@@ -828,6 +916,10 @@ function renderCardsView(results, visibleIndices) {
 }
 
 function bindRowActions() {
+  document.querySelectorAll("[data-open-links]").forEach((btn) => {
+    btn.addEventListener("click", () => openCartLinksModal(btn.dataset.openLinks));
+  });
+
   document.querySelectorAll("[data-swap-retailer]").forEach((sel) => {
     sel.addEventListener("change", () => {
       if (sel.value === "") return;
@@ -1089,6 +1181,11 @@ els.pasteModal.addEventListener("click", (e) => {
 });
 els.pasteAppendBtn.addEventListener("click", () => applyPastedList(false));
 els.pasteReplaceBtn.addEventListener("click", () => applyPastedList(true));
+
+els.cartLinksClose.addEventListener("click", () => els.cartLinksModal.classList.add("hidden"));
+els.cartLinksModal.addEventListener("click", (e) => {
+  if (e.target === els.cartLinksModal) els.cartLinksModal.classList.add("hidden");
+});
 
 els.cepCheckBtn.addEventListener("click", () => void checkCep());
 els.compareBtn.addEventListener("click", () => void runComparison(false));
