@@ -1,4 +1,5 @@
 import type { RetailerConnector } from "./base.ts";
+import { GpaConnector } from "./gpa.ts";
 import { NagumoConnector } from "./nagumo.ts";
 import { ShopifyConnector } from "./shopify.ts";
 import { TendaConnector } from "./tenda.ts";
@@ -8,6 +9,24 @@ export function getAllConnectors(): RetailerConnector[] {
   return [
     new TendaConnector(),
     new NagumoConnector(),
+    new GpaConnector({
+      slug: "extra-mercado",
+      name: "Extra Mercado",
+      brandCode: "ex",
+      originUrl: "https://www.extramercado.com.br",
+      imageBaseUrl: "https://static.clubeextra.com.br",
+      defaultStoreId: 483,
+      supportedStates: ["SP", "RJ", "MG", "DF", "PR", "CE", "PE", "PB", "BA", "GO", "MS"],
+    }),
+    new GpaConnector({
+      slug: "pao-de-acucar",
+      name: "Pão de Açúcar",
+      brandCode: "pa",
+      originUrl: "https://www.paodeacucar.com",
+      imageBaseUrl: "https://static.paodeacucar.com",
+      defaultStoreId: 461,
+      supportedStates: ["SP", "RJ", "MG", "DF", "PR", "CE", "PE", "PB", "PI", "SE", "GO", "MS"],
+    }),
     new VtexConnector({
       slug: "atacadao",
       name: "Atacadão",

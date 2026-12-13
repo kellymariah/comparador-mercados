@@ -10,7 +10,7 @@ import type {
 export interface RetailerConnector {
   readonly slug: string;
   readonly name: string;
-  readonly platform: "vtex" | "tenda" | "shopify" | "sfcc";
+  readonly platform: "vtex" | "tenda" | "shopify" | "sfcc" | "gpa";
   readonly supportedStates?: string[];
   resolveRegion(cepInfo: CepInfo): Promise<StoreRegion>;
   searchCandidates(region: StoreRegion, item: BasketItem): Promise<ProductOffer[]>;
