@@ -19,7 +19,7 @@ export interface CepInfo {
 export interface StoreRegion {
   retailerSlug: string;
   retailerName: string;
-  platform: "vtex" | "tenda" | "shopify";
+  platform: "vtex" | "tenda" | "shopify" | "sfcc";
   cep: string;
   available: boolean;
   regionId?: string;

@@ -1,4 +1,5 @@
 import type { RetailerConnector } from "./base.ts";
+import { NagumoConnector } from "./nagumo.ts";
 import { ShopifyConnector } from "./shopify.ts";
 import { TendaConnector } from "./tenda.ts";
 import { VtexConnector } from "./vtex.ts";
@@ -6,6 +7,7 @@ import { VtexConnector } from "./vtex.ts";
 export function getAllConnectors(): RetailerConnector[] {
   return [
     new TendaConnector(),
+    new NagumoConnector(),
     new VtexConnector({
       slug: "atacadao",
       name: "Atacadão",
