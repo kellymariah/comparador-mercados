@@ -78,6 +78,7 @@ function extractCoreTokens(text: string): string[] {
 export interface MatchResult {
   matchKind: MatchKind;
   offer: ProductOffer | null;
+  alternatives?: ProductOffer[];
   note?: string;
 }
 
@@ -94,34 +95,28 @@ export interface MatchResult {
 export function matchOffer(item: BasketItem, candidates: ProductOffer[]): MatchResult {
   const available = candidates.filter((c) => c.available && c.price > 0);
   if (available.length === 0) {
-    return { matchKind: "not_found", offer: null, note: "Sem estoque ou não encontrado" };
+    return { matchKind: "not_found", offer: null, alternatives: [], note: "Sem estoque ou não encontrado" };
   }
 
-  // Level 1: Strict EAN match
-  if (item.ean) {
-    const cleanTargetEan = item.ean.replace(/\D/g, "");
-    const exact = available.find((c) => c.ean && c.ean.replace(/\D/g, "") === cleanTargetEan);
-    if (exact) {
-      return { matchKind: "exact_ean", offer: exact };
-    }
-    if (item.allowEquivalent === false) {
-      return {
-        matchKind: "not_found",
-        offer: null,
-        note: `EAN ${cleanTargetEan} indisponível (equivalentes desativados)`,
-      };
-    }
-  }
-
-  // Level 2: Equivalent matching with strict package compatibility + variant awareness
   const targetPkg = parsePackage(item.query);
   const queryTokens = extractCoreTokens(item.query);
   const primaryToken = queryTokens[0];
   const requestedVariants = detectRestrictiveVariants(item.query);
 
-  const scored: Array<{ offer: ProductOffer; overlap: number; variantPenalty: number }> = [];
+  // Build deduplicated pool of compatible candidates for alternatives & scoring
+  const seenSku = new Set<string>();
+  const compatiblePool: Array<{
+    offer: ProductOffer;
+    offerTokens: Set<string>;
+    overlap: number;
+    variantPenalty: number;
+  }> = [];
 
   for (const offer of available) {
+    const skuKey = `${offer.externalSkuId}|${offer.sellerId}|${offer.name}|${offer.price}`;
+    if (seenSku.has(skuKey)) continue;
+    seenSku.add(skuKey);
+
     if (!isPackageCompatible(targetPkg, offer.pkg)) {
       continue;
     }
@@ -133,33 +128,102 @@ export function matchOffer(item: BasketItem, candidates: ProductOffer[]): MatchR
 
     const matches = queryTokens.filter((t) => offerTokens.has(t)).length;
     const overlap = queryTokens.length > 0 ? matches / queryTokens.length : 0;
-    const minOverlap = item.allowEquivalent === false ? 1 : 0.5;
-
-    if (overlap < minOverlap) {
-      continue;
-    }
 
     const offerVariants = detectRestrictiveVariants(offer.name);
     let variantPenalty = 0;
     for (const v of offerVariants) {
-      if (!requestedVariants.has(v)) {
-        variantPenalty += 1;
-      }
+      if (!requestedVariants.has(v)) variantPenalty += 1;
     }
-    // Also penalize if user specifically requested a variant (e.g. "integral") and candidate lacks it
     for (const v of requestedVariants) {
-      if (!offerVariants.has(v)) {
-        variantPenalty += 1;
+      if (!offerVariants.has(v)) variantPenalty += 1;
+    }
+
+    compatiblePool.push({ offer, offerTokens, overlap, variantPenalty });
+  }
+
+  const buildAlternatives = (chosen: ProductOffer | null): ProductOffer[] => {
+    const chosenKey = chosen ? `${chosen.externalSkuId}|${chosen.sellerId}|${chosen.name}|${chosen.price}` : "";
+    return [...compatiblePool]
+      .filter((c) => `${c.offer.externalSkuId}|${c.offer.sellerId}|${c.offer.name}|${c.offer.price}` !== chosenKey)
+      .sort((a, b) => {
+        if (a.variantPenalty !== b.variantPenalty) return a.variantPenalty - b.variantPenalty;
+        return a.offer.unitPrice - b.offer.unitPrice;
+      })
+      .slice(0, 4)
+      .map((c) => c.offer);
+  };
+
+  // Level 1: Strict EAN match
+  if (item.ean) {
+    const cleanTargetEan = item.ean.replace(/\D/g, "");
+    const exact = available.find((c) => c.ean && c.ean.replace(/\D/g, "") === cleanTargetEan);
+    if (exact) {
+      return { matchKind: "exact_ean", offer: exact, alternatives: buildAlternatives(exact) };
+    }
+  }
+
+  // Level 2: Strict primary query match (when user gave altBrands or disabled automatic equivalents)
+  const altBrands = (item.altBrands ?? []).map((b) => b.trim()).filter(Boolean);
+  if (altBrands.length > 0 || item.allowEquivalent === false) {
+    const exactQueryHits = compatiblePool
+      .filter((c) => c.overlap === 1)
+      .sort((a, b) => {
+        if (a.variantPenalty !== b.variantPenalty) return a.variantPenalty - b.variantPenalty;
+        return a.offer.unitPrice - b.offer.unitPrice;
+      });
+
+    if (exactQueryHits.length > 0) {
+      const best = exactQueryHits[0];
+      return {
+        matchKind: "equivalent",
+        offer: best.offer,
+        alternatives: buildAlternatives(best.offer),
+        note: best.variantPenalty > 0 ? "Variante alternativa" : undefined,
+      };
+    }
+
+    // Level 3: User-chosen fallback brands in priority order
+    for (const altBrand of altBrands) {
+      const brandTokens = extractCoreTokens(altBrand);
+      if (brandTokens.length === 0) continue;
+      const altHits = compatiblePool
+        .filter((c) => brandTokens.every((t) => c.offerTokens.has(t)))
+        .sort((a, b) => {
+          if (a.variantPenalty !== b.variantPenalty) return a.variantPenalty - b.variantPenalty;
+          return a.offer.unitPrice - b.offer.unitPrice;
+        });
+
+      if (altHits.length > 0) {
+        const best = altHits[0];
+        return {
+          matchKind: "equivalent",
+          offer: best.offer,
+          alternatives: buildAlternatives(best.offer),
+          note: `2ª marca (${altBrand})`,
+        };
       }
     }
 
-    scored.push({ offer, overlap, variantPenalty });
+    if (item.allowEquivalent === false) {
+      return {
+        matchKind: "not_found",
+        offer: null,
+        alternatives: buildAlternatives(null),
+        note: item.ean
+          ? `EAN ${item.ean.replace(/\D/g, "")} indisponível (outra marca automática desativada)`
+          : "Marca solicitada indisponível (outra marca automática desativada)",
+      };
+    }
   }
+
+  // Level 4: Automatic equivalent matching with strict package compatibility + variant awareness
+  const scored = compatiblePool.filter((c) => c.overlap >= 0.5);
 
   if (scored.length === 0) {
     return {
       matchKind: "not_found",
       offer: null,
+      alternatives: buildAlternatives(null),
       note: targetPkg.rawMatch
         ? `Nenhum equivalente compatível com ${targetPkg.rawMatch}`
         : "Nenhum produto compatível encontrado",
@@ -185,6 +249,7 @@ export function matchOffer(item: BasketItem, candidates: ProductOffer[]): MatchR
   return {
     matchKind: "equivalent",
     offer: best.offer,
+    alternatives: buildAlternatives(best.offer),
     note: notes.length > 0 ? notes.join(" · ") : undefined,
   };
 }

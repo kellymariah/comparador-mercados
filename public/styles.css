@@ -911,4 +911,38 @@ body {
   flex-wrap: wrap;
 }
 
+.alt-brands-input {
+  width: 100%;
+  box-sizing: border-box;
+  margin-top: 6px;
+  padding: 7px 10px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  font: inherit;
+  font-size: 0.84rem;
+  background: var(--bg);
+  color: var(--text);
+}
+
+.item-inline-actions {
+  display: flex;
+  gap: 8px;
+  flex-wrap: wrap;
+  margin-top: 3px;
+}
+
+.alt-brand-select {
+  margin-top: 6px;
+  width: 100%;
+  max-width: 240px;
+  padding: 4px 6px;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  font-size: 0.76rem;
+  background: var(--surface);
+  color: var(--text);
+  cursor: pointer;
+}
+
+
 

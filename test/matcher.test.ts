@@ -110,3 +110,23 @@ test("matchOffer sem equivalente exige todos os termos (ex: marca citada sem EAN
   assert.equal(strict.matchKind, "not_found");
   assert.equal(strict.offer, null);
 });
+
+test("matchOffer usa 2ª marca preferida quando a principal não está disponível e retorna alternativas", () => {
+  const res = matchOffer(
+    {
+      id: "8",
+      query: "arroz camil 5kg",
+      altBrands: ["tio joao", "prato fino"],
+      quantity: 1,
+      allowEquivalent: false,
+    },
+    [
+      makeOffer({ externalSkuId: "1", name: "Arroz Namorado Tipo 1 5kg", brand: "Namorado", price: 18.5 }),
+      makeOffer({ externalSkuId: "2", name: "Arroz Tio Joao Tipo 1 5kg", brand: "Tio Joao", price: 22.9 }),
+      makeOffer({ externalSkuId: "3", name: "Arroz Prato Fino Tipo 1 5kg", brand: "Prato Fino", price: 21.0 }),
+    ],
+  );
+  assert.equal(res.offer?.brand, "Tio Joao");
+  assert.equal(res.note, "2ª marca (tio joao)");
+  assert.equal(res.alternatives?.length, 2);
+});

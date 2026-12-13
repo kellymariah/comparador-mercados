@@ -54,7 +54,9 @@ export interface BasketItem {
   quantity: number;
   /** Optional expected EAN-13 for exact brand/product matching */
   ean?: string;
-  /** Allow equivalent brand with same category and compatible package size */
+  /** Optional fallback brands chosen by the user in priority order */
+  altBrands?: string[];
+  /** Allow automatic equivalent brand with same category and compatible package size */
   allowEquivalent?: boolean;
 }
 
@@ -64,6 +66,7 @@ export interface MatchedBasketItem {
   item: BasketItem;
   matchKind: MatchKind;
   offer: ProductOffer | null;
+  alternatives?: ProductOffer[];
   lineTotal: number;
   note?: string;
 }

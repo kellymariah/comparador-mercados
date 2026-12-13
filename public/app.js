@@ -23,6 +23,7 @@ const els = {
   retailerBadges: document.getElementById("retailer-badges"),
   listCount: document.getElementById("list-count"),
   itemSearch: document.getElementById("item-search"),
+  itemAltBrands: document.getElementById("item-alt-brands"),
   suggestionsBox: document.getElementById("suggestions-box"),
   itemQty: document.getElementById("item-qty"),
   itemEquiv: document.getElementById("item-equiv"),
@@ -147,8 +148,16 @@ function renderShoppingList() {
           <div class="item-title">${escapeHtml(item.query)}</div>
           <div class="item-sub">
             ${item.ean ? `EAN ${escapeHtml(item.ean)} · ` : ""}${
-              item.allowEquivalent === false ? "Somente marca exata" : "Aceita equivalente"
-            }
+              item.altBrands?.length ? `2ª marca: ${escapeHtml(item.altBrands.join(", "))} · ` : ""
+            }${item.allowEquivalent === false ? "Somente marca pedida" : "Outra marca automática"}
+          </div>
+          <div class="item-inline-actions">
+            <button class="mini-link" data-toggle-equiv="${idx}">${
+              item.allowEquivalent === false ? "Ativar automática" : "Fixar marca"
+            }</button>
+            <button class="mini-link" data-edit-alt="${idx}">${
+              item.altBrands?.length ? "Editar 2ª marca" : "+ 2ª marca"
+            }</button>
           </div>
         </div>
         <input class="qty-mini" type="number" min="1" max="50" value="${item.quantity}" data-qty-idx="${idx}" />
@@ -157,6 +166,32 @@ function renderShoppingList() {
     `,
     )
     .join("");
+
+  els.shoppingList.querySelectorAll("[data-toggle-equiv]").forEach((btn) => {
+    btn.addEventListener("click", (e) => {
+      const idx = Number(e.target.dataset.toggleEquiv);
+      state.items[idx].allowEquivalent = state.items[idx].allowEquivalent === false;
+      renderShoppingList();
+    });
+  });
+
+  els.shoppingList.querySelectorAll("[data-edit-alt]").forEach((btn) => {
+    btn.addEventListener("click", (e) => {
+      const idx = Number(e.target.dataset.editAlt);
+      const current = (state.items[idx].altBrands || []).join(", ");
+      const raw = prompt(
+        `Outras marcas preferidas para "${state.items[idx].query}" (separe por vírgula):`,
+        current,
+      );
+      if (raw === null) return;
+      const parsed = raw
+        .split(",")
+        .map((s) => s.trim())
+        .filter(Boolean);
+      state.items[idx].altBrands = parsed.length > 0 ? parsed : undefined;
+      renderShoppingList();
+    });
+  });
 
   els.shoppingList.querySelectorAll("[data-qty-idx]").forEach((input) => {
     input.addEventListener("change", (e) => {
@@ -174,13 +209,22 @@ function renderShoppingList() {
   });
 }
 
-function addItemToList({ query, ean, quantity, allowEquivalent }) {
+function parseAltBrandsInput(raw) {
+  const list = String(raw || "")
+    .split(",")
+    .map((s) => s.trim())
+    .filter(Boolean);
+  return list.length > 0 ? list : undefined;
+}
+
+function addItemToList({ query, ean, altBrands, quantity, allowEquivalent }) {
   const trimmed = query.trim();
   if (!trimmed) return;
   state.items.push({
     id: `item-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
     query: trimmed,
     ean: ean || undefined,
+    altBrands: Array.isArray(altBrands) && altBrands.length > 0 ? altBrands : undefined,
     quantity: Math.max(1, Number(quantity) || 1),
     allowEquivalent: allowEquivalent !== false,
   });
@@ -251,10 +295,12 @@ document.addEventListener("click", (e) => {
 els.addItemBtn.addEventListener("click", () => {
   addItemToList({
     query: els.itemSearch.value,
+    altBrands: parseAltBrandsInput(els.itemAltBrands.value),
     quantity: els.itemQty.value,
     allowEquivalent: els.itemEquiv.checked,
   });
   els.itemSearch.value = "";
+  els.itemAltBrands.value = "";
   els.suggestionsBox.classList.add("hidden");
 });
 
@@ -558,6 +604,82 @@ function renderComparison() {
   bindRowActions();
 }
 
+function renderAltBrandSelector(retailerSlug, idx, m) {
+  const alts = m?.alternatives || [];
+  if (alts.length === 0) return "";
+  const opts = [];
+  if (m.offer) {
+    opts.push(
+      `<option value="" selected>Trocar marca (${alts.length} ${alts.length === 1 ? "opção" : "opções"})</option>`,
+    );
+  } else {
+    opts.push(`<option value="" selected>Escolher outra marca (${alts.length})</option>`);
+  }
+  alts.forEach((alt, aIdx) => {
+    const label = alt.brand ? `${alt.brand} — ${alt.name}` : alt.name;
+    const shortLabel = label.length > 44 ? `${label.slice(0, 41)}...` : label;
+    opts.push(`<option value="${aIdx}">${escapeHtml(shortLabel)} (${brl(alt.price)})</option>`);
+  });
+  return `<select class="alt-brand-select" data-swap-retailer="${escapeHtml(retailerSlug)}" data-swap-idx="${idx}">${opts.join("")}</select>`;
+}
+
+function swapOfferBrand(retailerSlug, idx, altIndex) {
+  const results = state.lastComparison?.results;
+  if (!results) return;
+  const retailer = results.find((r) => r.retailerSlug === retailerSlug);
+  const m = retailer?.items[idx];
+  if (!m || !m.alternatives || !m.alternatives[altIndex]) return;
+
+  const chosen = m.alternatives[altIndex];
+  const prev = m.offer;
+  m.alternatives.splice(altIndex, 1);
+  if (prev) m.alternatives.unshift(prev);
+  m.offer = chosen;
+  m.matchKind = "equivalent";
+  m.note = "Marca escolhida manualmente";
+  m.lineTotal = Math.round(chosen.price * m.item.quantity * 100) / 100;
+
+  retailer.exactEanCount = retailer.items.filter((x) => x.matchKind === "exact_ean").length;
+  retailer.equivalentCount = retailer.items.filter((x) => x.matchKind === "equivalent").length;
+  retailer.foundCount = retailer.exactEanCount + retailer.equivalentCount;
+  retailer.missingCount = retailer.items.length - retailer.foundCount;
+  retailer.itemsSubtotal = Math.round(retailer.items.reduce((s, x) => s + x.lineTotal, 0) * 100) / 100;
+  retailer.totalWithDelivery = retailer.shipping?.cheapestDelivery
+    ? Math.round((retailer.itemsSubtotal + retailer.shipping.cheapestDelivery.price) * 100) / 100
+    : null;
+
+  // Recalculate splitBasket subtotal
+  if (state.lastComparison.splitBasket) {
+    let splitTotal = 0;
+    let covered = 0;
+    const used = new Set();
+    for (let i = 0; i < state.items.length; i++) {
+      let bestPrice = Infinity;
+      let bestLine = 0;
+      let bestName = "";
+      for (const r of results) {
+        const it = r.items[i];
+        if (it?.offer && it.offer.price < bestPrice) {
+          bestPrice = it.offer.price;
+          bestLine = it.lineTotal;
+          bestName = r.retailerName;
+        }
+      }
+      if (bestPrice < Infinity) {
+        splitTotal += bestLine;
+        covered += 1;
+        used.add(bestName);
+      }
+    }
+    state.lastComparison.splitBasket.itemsSubtotal = Math.round(splitTotal * 100) / 100;
+    state.lastComparison.splitBasket.coveredCount = covered;
+    state.lastComparison.splitBasket.retailersUsed = [...used];
+  }
+
+  renderComparison();
+  showToast(`Marca trocada para ${chosen.brand || chosen.name}`);
+}
+
 function renderTableView(results, visibleIndices) {
   const headerCells = results.map((r) => `<th>${escapeHtml(r.retailerName)}</th>`).join("");
   const rowsHtml = visibleIndices
@@ -573,13 +695,13 @@ function renderTableView(results, visibleIndices) {
         .map((r) => {
           const m = r.items[idx];
           if (!m || !m.offer) {
-            return `<td><span class="tag tag-miss">Indisponível</span><div class="cell-unit">${escapeHtml(m?.note || "")}</div></td>`;
+            return `<td><span class="tag tag-miss">Indisponível</span><div class="cell-unit">${escapeHtml(m?.note || "")}</div>${renderAltBrandSelector(r.retailerSlug, idx, m)}</td>`;
           }
           const isCheapest = m.offer.price === minPrice;
           const matchTag =
             m.matchKind === "exact_ean"
               ? `<span class="tag tag-ean">EAN exato</span>`
-              : `<span class="tag tag-eq">Equivalente</span>`;
+              : `<span class="tag tag-eq">${escapeHtml(m.note?.startsWith("2ª marca") ? m.note : "Equivalente")}</span>`;
           const promoTag = m.offer.isPromo
             ? `<span class="tag tag-promo">${escapeHtml(m.offer.promoLabel || "Oferta")}</span>`
             : "";
@@ -592,6 +714,7 @@ function renderTableView(results, visibleIndices) {
               <div class="cell-unit">${brl(m.offer.unitPrice)}/${escapeHtml(m.offer.pkg.baseUnit)}</div>
               <div class="cell-name"><a href="${escapeHtml(m.offer.url)}" target="_blank" rel="noopener noreferrer">${escapeHtml(m.offer.name)}</a></div>
               <div>${matchTag}${promoTag}</div>
+              ${renderAltBrandSelector(r.retailerSlug, idx, m)}
             </td>
           `;
         })
@@ -637,7 +760,7 @@ function renderCardsView(results, visibleIndices) {
       const rowEan = item.ean || results.map((r) => r.items[idx]?.offer?.ean).find(Boolean) || "";
 
       const entries = results
-        .map((r) => ({ retailerName: r.retailerName, match: r.items[idx] }))
+        .map((r) => ({ retailerSlug: r.retailerSlug, retailerName: r.retailerName, match: r.items[idx] }))
         .sort((a, b) => {
           const pa = a.match?.offer?.price ?? Infinity;
           const pb = b.match?.offer?.price ?? Infinity;
@@ -647,13 +770,14 @@ function renderCardsView(results, visibleIndices) {
       const minPrice = entries[0]?.match?.offer?.price ?? Infinity;
 
       const offersHtml = entries
-        .map(({ retailerName, match }) => {
+        .map(({ retailerSlug, retailerName, match }) => {
           if (!match || !match.offer) {
             return `
               <div class="offer-row">
                 <div class="offer-row-left">
                   <strong>${escapeHtml(retailerName)}</strong>
                   <div class="cell-unit">${escapeHtml(match?.note || "Indisponível")}</div>
+                  ${renderAltBrandSelector(retailerSlug, idx, match)}
                 </div>
                 <span class="tag tag-miss">Indisponível</span>
               </div>
@@ -663,7 +787,7 @@ function renderCardsView(results, visibleIndices) {
           const matchTag =
             match.matchKind === "exact_ean"
               ? `<span class="tag tag-ean">EAN exato</span>`
-              : `<span class="tag tag-eq">Equivalente</span>`;
+              : `<span class="tag tag-eq">${escapeHtml(match.note?.startsWith("2ª marca") ? match.note : "Equivalente")}</span>`;
           const promoTag = match.offer.isPromo
             ? `<span class="tag tag-promo">${escapeHtml(match.offer.promoLabel || "Oferta")}</span>`
             : "";
@@ -673,6 +797,7 @@ function renderCardsView(results, visibleIndices) {
               <div class="offer-row-left">
                 <strong>${escapeHtml(retailerName)}</strong> ${matchTag}${promoTag}
                 <div class="cell-name"><a href="${escapeHtml(match.offer.url)}" target="_blank" rel="noopener noreferrer">${escapeHtml(match.offer.name)}</a></div>
+                ${renderAltBrandSelector(retailerSlug, idx, match)}
               </div>
               <div class="offer-row-right">
                 <div class="cell-price">${brl(match.offer.price)}</div>
@@ -703,6 +828,13 @@ function renderCardsView(results, visibleIndices) {
 }
 
 function bindRowActions() {
+  document.querySelectorAll("[data-swap-retailer]").forEach((sel) => {
+    sel.addEventListener("change", () => {
+      if (sel.value === "") return;
+      swapOfferBrand(sel.dataset.swapRetailer, Number(sel.dataset.swapIdx), Number(sel.value));
+    });
+  });
+
   document.querySelectorAll("[data-history-ean]").forEach((btn) => {
     btn.addEventListener("click", () => {
       void openHistoryModal(btn.dataset.historyEan, btn.dataset.historyTitle);
@@ -911,9 +1043,19 @@ function parseBulkListText(rawText, allowEquivalent) {
     }
 
     if (query.length < 2) continue;
+    let altBrands;
+    const altSplit = query.split(/\s+(?:ou|\|)\s+/i);
+    if (altSplit.length > 1) {
+      query = altSplit[0].trim();
+      altBrands = altSplit
+        .slice(1)
+        .map((s) => s.trim())
+        .filter(Boolean);
+    }
     parsed.push({
       id: `item-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
       query,
+      altBrands,
       quantity: qty,
       allowEquivalent,
     });

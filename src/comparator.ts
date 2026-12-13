@@ -1,5 +1,6 @@
 import type { RetailerConnector } from "./connectors/base.ts";
 import { matchOffer } from "./matcher.ts";
+import { parsePackage } from "./normalizer.ts";
 import type { LocalStorage } from "./storage.ts";
 import type {
   BasketItem,
@@ -36,7 +37,14 @@ async function mapWithConcurrency<T, R>(
 }
 
 function buildQueryKey(item: BasketItem): string {
-  return `${item.query.trim().toLowerCase()}|${item.ean ?? ""}`;
+  const alts = (item.altBrands ?? []).map((b) => b.trim().toLowerCase()).filter(Boolean).join(",");
+  return `${item.query.trim().toLowerCase()}|${item.ean ?? ""}|${alts}`;
+}
+
+function buildAltBrandQuery(baseQuery: string, altBrand: string): string {
+  const pkg = parsePackage(baseQuery);
+  const firstWord = baseQuery.trim().split(/\s+/)[0] ?? "";
+  return [firstWord, altBrand.trim(), pkg.rawMatch ?? ""].filter(Boolean).join(" ").trim();
 }
 
 export async function resolveRegionCached(
@@ -116,6 +124,21 @@ export async function compareBasketForRetailer(
       }
     } else {
       candidates = await connector.searchCandidates(region, item);
+      const altBrands = (item.altBrands ?? []).map((b) => b.trim()).filter(Boolean).slice(0, 2);
+      if (altBrands.length > 0) {
+        const extraLists = await Promise.all(
+          altBrands.map((brand) =>
+            connector
+              .searchCandidates(region, {
+                ...item,
+                ean: undefined,
+                query: buildAltBrandQuery(item.query, brand),
+              })
+              .catch(() => [] as ProductOffer[]),
+          ),
+        );
+        candidates = [...candidates, ...extraLists.flat()];
+      }
       if (options?.storage && candidates.length > 0) {
         options.storage.setCachedSearch(connector.slug, regionKey, queryKey, candidates);
       }
@@ -131,6 +154,7 @@ export async function compareBasketForRetailer(
       item,
       matchKind: match.matchKind,
       offer: match.offer,
+      alternatives: match.alternatives ?? [],
       lineTotal,
       note: match.note,
     };

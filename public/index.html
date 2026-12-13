@@ -56,6 +56,13 @@
             />
             <div id="suggestions-box" class="suggestions hidden"></div>
           </div>
+          <input
+            id="item-alt-brands"
+            class="alt-brands-input"
+            type="text"
+            placeholder="2ª opção de marca (opcional, ex: tio joao, prato fino)"
+            autocomplete="off"
+          />
           <div class="add-controls">
             <label class="qty-label">
               Qtd
@@ -63,7 +70,7 @@
             </label>
             <label class="check-label">
               <input id="item-equiv" type="checkbox" checked />
-              Aceitar equivalente
+              Outra marca automática
             </label>
             <button id="add-item-btn" class="btn btn-secondary">Adicionar</button>
           </div>
@@ -171,7 +178,7 @@
         </div>
         <div class="modal-body">
           <p class="paste-hint">
-            Cole um item por linha (ex.: do WhatsApp). Sem marca ele busca o mais barato; com marca ele prioriza a marca.
+            Cole um item por linha (ex.: do WhatsApp). Sem marca busca o mais barato; com marca prioriza a marca. Você também pode indicar 2ª marca usando <strong>ou</strong> (ex.: <code>arroz camil 5kg ou tio joao</code>).
           </p>
           <textarea
             id="paste-textarea"
