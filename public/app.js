@@ -27,6 +27,7 @@ const els = {
   itemQty: document.getElementById("item-qty"),
   itemEquiv: document.getElementById("item-equiv"),
   addItemBtn: document.getElementById("add-item-btn"),
+  pasteListBtn: document.getElementById("paste-list-btn"),
   loadPresetBtn: document.getElementById("load-preset-btn"),
   saveListBtn: document.getElementById("save-list-btn"),
   clearListBtn: document.getElementById("clear-list-btn"),
@@ -61,6 +62,12 @@ const els = {
   historyTitle: document.getElementById("history-title"),
   historyBody: document.getElementById("history-body"),
   historyClose: document.getElementById("history-close"),
+  pasteModal: document.getElementById("paste-modal"),
+  pasteClose: document.getElementById("paste-close"),
+  pasteTextarea: document.getElementById("paste-textarea"),
+  pasteEquiv: document.getElementById("paste-equiv"),
+  pasteAppendBtn: document.getElementById("paste-append-btn"),
+  pasteReplaceBtn: document.getElementById("paste-replace-btn"),
   toast: document.getElementById("toast"),
 };
 
@@ -875,6 +882,71 @@ els.historyClose.addEventListener("click", () => els.historyModal.classList.add(
 els.historyModal.addEventListener("click", (e) => {
   if (e.target === els.historyModal) els.historyModal.classList.add("hidden");
 });
+
+function parseBulkListText(rawText, allowEquivalent) {
+  const lines = String(rawText || "")
+    .split(/\r?\n|;/)
+    .map((line) => line.replace(/^\s*(?:[-*•–—]|\d+[.)])\s*/, "").trim())
+    .filter(Boolean);
+
+  const parsed = [];
+  for (const line of lines) {
+    let qty = 1;
+    let query = line;
+
+    // Leading quantity: "2x arroz 5kg", "2 x arroz 5kg", "3 pacotes arroz 5kg" or "2 arroz 5kg"
+    const leadX = query.match(/^(\d{1,2})\s*[xX×]\s+(.+)$/);
+    const leadNum = !leadX ? query.match(/^(\d{1,2})\s+(?!(?:kg|g|gr|ml|l|lt|lts|litros?|rolos?|un)\b)(.+)$/i) : null;
+    const trailX = !leadX && !leadNum ? query.match(/^(.+?)\s*(?:[xX×]\s*(\d{1,2})|\((\d{1,2})\))$/) : null;
+
+    if (leadX) {
+      qty = Math.max(1, Math.min(50, Number(leadX[1]) || 1));
+      query = leadX[2].trim();
+    } else if (leadNum) {
+      qty = Math.max(1, Math.min(50, Number(leadNum[1]) || 1));
+      query = leadNum[2].trim();
+    } else if (trailX) {
+      qty = Math.max(1, Math.min(50, Number(trailX[2] || trailX[3]) || 1));
+      query = trailX[1].trim();
+    }
+
+    if (query.length < 2) continue;
+    parsed.push({
+      id: `item-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+      query,
+      quantity: qty,
+      allowEquivalent,
+    });
+  }
+  return parsed;
+}
+
+function applyPastedList(replaceAndCompare) {
+  const imported = parseBulkListText(els.pasteTextarea.value, els.pasteEquiv.checked);
+  if (imported.length === 0) {
+    showToast("Cole pelo menos 1 produto válido.");
+    return;
+  }
+  state.items = replaceAndCompare ? imported : [...state.items, ...imported];
+  renderShoppingList();
+  els.pasteModal.classList.add("hidden");
+  els.pasteTextarea.value = "";
+  showToast(`${imported.length} ${imported.length === 1 ? "item importado" : "itens importados"}!`);
+  if (replaceAndCompare) {
+    void runComparison(false);
+  }
+}
+
+els.pasteListBtn.addEventListener("click", () => {
+  els.pasteModal.classList.remove("hidden");
+  els.pasteTextarea.focus();
+});
+els.pasteClose.addEventListener("click", () => els.pasteModal.classList.add("hidden"));
+els.pasteModal.addEventListener("click", (e) => {
+  if (e.target === els.pasteModal) els.pasteModal.classList.add("hidden");
+});
+els.pasteAppendBtn.addEventListener("click", () => applyPastedList(false));
+els.pasteReplaceBtn.addEventListener("click", () => applyPastedList(true));
 
 els.cepCheckBtn.addEventListener("click", () => void checkCep());
 els.compareBtn.addEventListener("click", () => void runComparison(false));

@@ -98,3 +98,15 @@ test("matchOffer respeita quando o usuário pede explicitamente uma variante (ex
   );
   assert.equal(cocaZero.offer?.name, "Refrigerante Coca-Cola Zero Açúcar 2L");
 });
+
+test("matchOffer sem equivalente exige todos os termos (ex: marca citada sem EAN)", () => {
+  const strict = matchOffer(
+    { id: "7", query: "arroz camil 5kg", quantity: 1, allowEquivalent: false },
+    [
+      makeOffer({ name: "Arroz Prato Fino Tipo 1 5kg", brand: "Prato Fino", price: 19.9 }),
+      makeOffer({ name: "Arroz Tio Joao Tipo 1 5kg", brand: "Tio Joao", price: 22.9 }),
+    ],
+  );
+  assert.equal(strict.matchKind, "not_found");
+  assert.equal(strict.offer, null);
+});

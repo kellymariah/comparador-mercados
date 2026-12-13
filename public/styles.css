@@ -880,3 +880,35 @@ body {
   }
 }
 
+.paste-hint {
+  margin: 0 0 10px;
+  font-size: 0.86rem;
+  color: var(--muted);
+}
+
+.paste-textarea {
+  width: 100%;
+  box-sizing: border-box;
+  padding: 10px 12px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  font: inherit;
+  font-size: 0.92rem;
+  resize: vertical;
+  background: var(--bg);
+  color: var(--text);
+}
+
+.paste-check {
+  display: inline-flex;
+  margin: 10px 0 14px;
+}
+
+.paste-actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+

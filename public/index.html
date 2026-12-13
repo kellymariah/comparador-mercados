@@ -39,6 +39,7 @@
         <div class="panel-header">
           <h2>Lista de compras (<span id="list-count">0</span>)</h2>
           <div class="panel-actions">
+            <button id="paste-list-btn" class="btn btn-ghost">Colar lista</button>
             <button id="load-preset-btn" class="btn btn-ghost">Cesta básica SP (15)</button>
             <button id="save-list-btn" class="btn btn-ghost">Salvar lista</button>
             <button id="clear-list-btn" class="btn btn-ghost danger">Limpar</button>
@@ -159,6 +160,34 @@
           <button id="history-close" class="remove-btn" title="Fechar">×</button>
         </div>
         <div id="history-body" class="modal-body"></div>
+      </div>
+    </div>
+
+    <div id="paste-modal" class="modal hidden">
+      <div class="modal-card">
+        <div class="modal-header">
+          <h3>Colar lista de compras</h3>
+          <button id="paste-close" class="remove-btn" title="Fechar">×</button>
+        </div>
+        <div class="modal-body">
+          <p class="paste-hint">
+            Cole um item por linha (ex.: do WhatsApp). Sem marca ele busca o mais barato; com marca ele prioriza a marca.
+          </p>
+          <textarea
+            id="paste-textarea"
+            class="paste-textarea"
+            rows="9"
+            placeholder="2x arroz 5kg&#10;feijão carioca camil 1kg&#10;3 óleo de soja 900ml&#10;café pilão 500g&#10;leite integral 1l"
+          ></textarea>
+          <label class="check-label paste-check">
+            <input id="paste-equiv" type="checkbox" checked />
+            Permitir marcas equivalentes quando não achar a marca exata
+          </label>
+          <div class="paste-actions">
+            <button id="paste-append-btn" class="btn btn-secondary">Adicionar à lista</button>
+            <button id="paste-replace-btn" class="btn btn-primary">Substituir e comparar</button>
+          </div>
+        </div>
       </div>
     </div>
 

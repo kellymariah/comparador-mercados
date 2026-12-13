@@ -133,8 +133,9 @@ export function matchOffer(item: BasketItem, candidates: ProductOffer[]): MatchR
 
     const matches = queryTokens.filter((t) => offerTokens.has(t)).length;
     const overlap = queryTokens.length > 0 ? matches / queryTokens.length : 0;
+    const minOverlap = item.allowEquivalent === false ? 1 : 0.5;
 
-    if (overlap < 0.5) {
+    if (overlap < minOverlap) {
       continue;
     }
 
