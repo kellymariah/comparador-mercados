@@ -11,7 +11,7 @@
     <link rel="manifest" href="./manifest.json" />
     <link rel="icon" type="image/svg+xml" href="./icon.svg" />
     <link rel="apple-touch-icon" href="./icon-192.png" />
-    <link rel="stylesheet" href="./styles.css?v=17" />
+    <link rel="stylesheet" href="./styles.css?v=18" />
   </head>
   <body>
     <a href="#main-content" class="skip-link">Pular para o conteúdo principal</a>
@@ -52,10 +52,11 @@
         <div class="panel-header">
           <h2>Lista de compras (<span id="list-count">0</span>)</h2>
           <div class="panel-actions">
-            <button id="paste-list-btn" class="btn btn-ghost">Colar lista</button>
-            <button id="load-preset-btn" class="btn btn-ghost">Cesta básica SP (15)</button>
-            <button id="save-list-btn" class="btn btn-ghost">Salvar lista</button>
-            <button id="clear-list-btn" class="btn btn-ghost danger">Limpar</button>
+            <button id="paste-list-btn" class="btn btn-ghost" type="button">Colar lista</button>
+            <button id="load-preset-btn" class="btn btn-ghost" type="button">Cesta SP (15)</button>
+            <button id="save-list-btn" class="btn btn-ghost" type="button">Salvar lista</button>
+            <button id="export-list-btn" class="btn btn-ghost" type="button">Exportar lista</button>
+            <button id="clear-list-btn" class="btn btn-ghost danger" type="button">Limpar</button>
           </div>
         </div>
 
@@ -252,6 +253,35 @@
       </div>
     </div>
 
+    <div id="export-list-modal" class="modal hidden" role="dialog" aria-modal="true" aria-labelledby="export-list-title">
+      <div class="modal-card">
+        <div class="modal-header">
+          <h3 id="export-list-title">Exportar e salvar lista</h3>
+          <button id="export-list-close" class="remove-btn" title="Fechar">×</button>
+        </div>
+        <div class="modal-body">
+          <p class="paste-hint">
+            Baixe sua lista de compras para guardar no celular/PC, importe um arquivo salvo ou envie direto:
+          </p>
+          <div class="share-actions" style="margin: 12px 0;">
+            <button id="download-list-txt-btn" class="btn btn-primary btn-sm" type="button">Baixar .TXT</button>
+            <button id="download-list-json-btn" class="btn btn-secondary btn-sm" type="button">Backup .JSON</button>
+            <label class="btn btn-secondary btn-sm" style="cursor:pointer;">
+              Importar arquivo
+              <input id="import-list-file" type="file" accept=".txt,.json" style="display:none;" />
+            </label>
+          </div>
+          <div class="share-actions" style="margin: 12px 0;">
+            <button id="share-list-whatsapp-btn" class="btn btn-sm share-btn-whatsapp" type="button">WhatsApp</button>
+            <button id="share-list-telegram-btn" class="btn btn-sm share-btn-telegram" type="button">Telegram</button>
+            <button id="share-list-email-btn" class="btn btn-sm share-btn-email" type="button">E-mail</button>
+            <button id="copy-list-txt-btn" class="btn btn-secondary btn-sm" type="button">Copiar texto</button>
+          </div>
+          <textarea id="export-list-preview" class="paste-textarea" rows="8" readonly></textarea>
+        </div>
+      </div>
+    </div>
+
     <div id="cart-links-modal" class="modal hidden" role="dialog" aria-modal="true" aria-labelledby="cart-links-title">
       <div class="modal-card">
         <div class="modal-header">
@@ -374,7 +404,7 @@
 
     <div id="toast" class="toast hidden" role="status" aria-live="polite"></div>
 
-    <script src="./app-settings.js?v=17"></script>
-    <script type="module" src="./app.js?v=17"></script>
+    <script src="./app-settings.js?v=18"></script>
+    <script type="module" src="./app.js?v=18"></script>
   </body>
 </html>

@@ -65,6 +65,7 @@ const els = {
   pasteListBtn: document.getElementById("paste-list-btn"),
   loadPresetBtn: document.getElementById("load-preset-btn"),
   saveListBtn: document.getElementById("save-list-btn"),
+  exportListBtn: document.getElementById("export-list-btn"),
   clearListBtn: document.getElementById("clear-list-btn"),
   savedListsBar: document.getElementById("saved-lists-bar"),
   shoppingList: document.getElementById("shopping-list"),
@@ -108,6 +109,16 @@ const els = {
   pasteEquiv: document.getElementById("paste-equiv"),
   pasteAppendBtn: document.getElementById("paste-append-btn"),
   pasteReplaceBtn: document.getElementById("paste-replace-btn"),
+  exportListModal: document.getElementById("export-list-modal"),
+  exportListClose: document.getElementById("export-list-close"),
+  exportListPreview: document.getElementById("export-list-preview"),
+  downloadListTxtBtn: document.getElementById("download-list-txt-btn"),
+  downloadListJsonBtn: document.getElementById("download-list-json-btn"),
+  importListFile: document.getElementById("import-list-file"),
+  shareListWhatsappBtn: document.getElementById("share-list-whatsapp-btn"),
+  shareListTelegramBtn: document.getElementById("share-list-telegram-btn"),
+  shareListEmailBtn: document.getElementById("share-list-email-btn"),
+  copyListTxtBtn: document.getElementById("copy-list-txt-btn"),
   cartLinksModal: document.getElementById("cart-links-modal"),
   cartLinksTitle: document.getElementById("cart-links-title"),
   cartLinksBody: document.getElementById("cart-links-body"),
@@ -214,8 +225,40 @@ function renderRetailerBadges() {
     .join("");
 }
 
+const CURRENT_LIST_KEY = "comparador_current_list_v1";
+const LOCAL_SAVED_LISTS_KEY = "comparador_saved_lists_v1";
+
+function persistCurrentList() {
+  try {
+    localStorage.setItem(CURRENT_LIST_KEY, JSON.stringify({ cep: state.cep, items: state.items }));
+  } catch {
+    // ignore storage quota errors
+  }
+}
+
+function loadLocalSavedLists() {
+  try {
+    const raw = localStorage.getItem(LOCAL_SAVED_LISTS_KEY);
+    const parsed = raw ? JSON.parse(raw) : [];
+    return Array.isArray(parsed) ? parsed : [];
+  } catch {
+    return [];
+  }
+}
+
+function saveLocalSavedList(entry) {
+  const list = loadLocalSavedLists().filter((l) => l.id !== entry.id && l.name !== entry.name);
+  list.unshift(entry);
+  try {
+    localStorage.setItem(LOCAL_SAVED_LISTS_KEY, JSON.stringify(list.slice(0, 20)));
+  } catch {
+    // ignore
+  }
+}
+
 function renderShoppingList() {
   els.listCount.textContent = String(state.items.length);
+  persistCurrentList();
   if (state.items.length === 0) {
     els.shoppingList.innerHTML = `<li style="color: var(--muted); font-size: 0.85rem; padding: 14px 4px;">Sua lista está vazia. Busque produtos acima ou carregue a Cesta básica SP.</li>`;
     return;
@@ -451,34 +494,49 @@ els.clearListBtn.addEventListener("click", () => {
 });
 
 async function loadSavedLists() {
+  let serverLists = [];
   try {
     const res = await fetch(apiUrl("/api/lists"), { headers: authHeaders() });
-    const data = await res.json();
-    state.savedLists = data.lists || [];
-    if (state.savedLists.length === 0) {
-      els.savedListsBar.classList.add("hidden");
-      return;
+    if (res.ok) {
+      const data = await res.json();
+      serverLists = data.lists || [];
     }
-    els.savedListsBar.classList.remove("hidden");
-    els.savedListsBar.innerHTML = state.savedLists
-      .map(
-        (l, idx) =>
-          `<button class="btn btn-secondary btn-sm" data-load-list="${idx}">${escapeHtml(l.name)} (${l.items.length})</button>`,
-      )
-      .join("");
-
-    els.savedListsBar.querySelectorAll("[data-load-list]").forEach((btn) => {
-      btn.addEventListener("click", () => {
-        const picked = state.savedLists[Number(btn.dataset.loadList)];
-        state.items = structuredClone(picked.items);
-        els.cepInput.value = picked.cep;
-        renderShoppingList();
-        void checkCep();
-      });
-    });
   } catch {
-    // ignore
+    // fallback to local lists
   }
+
+  const localLists = loadLocalSavedLists();
+  const byKey = new Map();
+  for (const l of serverLists) byKey.set(l.id || l.name, l);
+  for (const l of localLists) {
+    if (!byKey.has(l.id) && ![...byKey.values()].some((s) => s.name === l.name)) {
+      byKey.set(l.id || l.name, l);
+    }
+  }
+  state.savedLists = [...byKey.values()];
+
+  if (state.savedLists.length === 0) {
+    els.savedListsBar.classList.add("hidden");
+    return;
+  }
+  els.savedListsBar.classList.remove("hidden");
+  els.savedListsBar.innerHTML = state.savedLists
+    .map(
+      (l, idx) =>
+        `<button class="btn btn-secondary btn-sm" data-load-list="${idx}">${escapeHtml(l.name)} (${l.items.length})</button>`,
+    )
+    .join("");
+
+  els.savedListsBar.querySelectorAll("[data-load-list]").forEach((btn) => {
+    btn.addEventListener("click", () => {
+      const picked = state.savedLists[Number(btn.dataset.loadList)];
+      state.items = structuredClone(picked.items);
+      els.cepInput.value = picked.cep;
+      renderShoppingList();
+      void checkCep();
+      showToast(`Lista "${picked.name}" carregada!`);
+    });
+  });
 }
 
 async function loadActiveAlerts() {
@@ -517,16 +575,141 @@ async function loadActiveAlerts() {
 }
 
 els.saveListBtn.addEventListener("click", async () => {
-  if (state.items.length === 0) return;
+  if (state.items.length === 0) {
+    showToast("Adicione pelo menos 1 item antes de salvar.");
+    return;
+  }
   const name = prompt("Nome para salvar esta lista:", `Compras ${new Date().toLocaleDateString("pt-BR")}`);
   if (!name) return;
-  await fetch(apiUrl("/api/lists"), {
-    method: "POST",
-    headers: authHeaders({ "Content-Type": "application/json" }),
-    body: JSON.stringify({ name, cep: state.cep, items: state.items }),
-  });
+  const entry = {
+    id: `local-${Date.now()}`,
+    name: name.trim(),
+    cep: state.cep,
+    items: structuredClone(state.items),
+    updatedAt: new Date().toISOString(),
+  };
+  saveLocalSavedList(entry);
+  let savedOnServer = false;
+  try {
+    const res = await fetch(apiUrl("/api/lists"), {
+      method: "POST",
+      headers: authHeaders({ "Content-Type": "application/json" }),
+      body: JSON.stringify({ name: entry.name, cep: entry.cep, items: entry.items }),
+    });
+    savedOnServer = res.ok;
+  } catch {
+    // already saved locally
+  }
   await loadSavedLists();
-  showToast("Lista salva!");
+  showToast(savedOnServer ? "Lista salva na conta e no navegador!" : "Lista salva no navegador!");
+});
+
+function formatListAsText() {
+  return state.items
+    .map((item) => {
+      const qtyPrefix = item.quantity > 1 ? `${item.quantity}x ` : "";
+      const alts = item.altBrands?.length ? ` | ${item.altBrands.join(" | ")}` : "";
+      return `${qtyPrefix}${item.query}${alts}`;
+    })
+    .join("\n");
+}
+
+function triggerDownload(filename, content, mimeType) {
+  const blob = new Blob([content], { type: mimeType });
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement("a");
+  a.href = url;
+  a.download = filename;
+  a.click();
+  URL.revokeObjectURL(url);
+}
+
+els.exportListBtn.addEventListener("click", () => {
+  if (state.items.length === 0) {
+    showToast("Sua lista está vazia.");
+    return;
+  }
+  els.exportListPreview.value = formatListAsText();
+  els.exportListModal.classList.remove("hidden");
+});
+els.exportListClose.addEventListener("click", () => els.exportListModal.classList.add("hidden"));
+els.exportListModal.addEventListener("click", (e) => {
+  if (e.target === els.exportListModal) els.exportListModal.classList.add("hidden");
+});
+
+els.downloadListTxtBtn.addEventListener("click", () => {
+  const dateStr = new Date().toISOString().slice(0, 10);
+  triggerDownload(`lista-compras-${dateStr}.txt`, formatListAsText(), "text/plain;charset=utf-8;");
+  showToast("Lista .TXT baixada!");
+});
+
+els.downloadListJsonBtn.addEventListener("click", () => {
+  const dateStr = new Date().toISOString().slice(0, 10);
+  const payload = JSON.stringify(
+    { cep: state.cep, exportedAt: new Date().toISOString(), items: state.items },
+    null,
+    2,
+  );
+  triggerDownload(`lista-compras-${dateStr}.json`, payload, "application/json;charset=utf-8;");
+  showToast("Backup .JSON baixado!");
+});
+
+els.importListFile.addEventListener("change", async (e) => {
+  const file = e.target.files?.[0];
+  e.target.value = "";
+  if (!file) return;
+  try {
+    const text = await file.text();
+    if (file.name.toLowerCase().endsWith(".json")) {
+      const parsed = JSON.parse(text);
+      const items = Array.isArray(parsed) ? parsed : parsed.items;
+      if (!Array.isArray(items) || items.length === 0) throw new Error("Arquivo JSON sem itens válidos.");
+      state.items = items;
+      if (parsed.cep && typeof parsed.cep === "string") {
+        els.cepInput.value = parsed.cep;
+        void checkCep();
+      }
+    } else {
+      const imported = parseBulkListText(text, true);
+      if (imported.length === 0) throw new Error("Nenhum item encontrado no arquivo.");
+      state.items = imported;
+    }
+    renderShoppingList();
+    els.exportListModal.classList.add("hidden");
+    showToast(`${state.items.length} itens importados do arquivo!`);
+  } catch (err) {
+    showToast(err.message || "Erro ao importar arquivo.");
+  }
+});
+
+els.copyListTxtBtn.addEventListener("click", async () => {
+  const text = formatListAsText();
+  try {
+    await navigator.clipboard.writeText(text);
+    showToast("Lista copiada!");
+  } catch {
+    prompt("Copie sua lista abaixo:", text);
+  }
+});
+
+els.shareListWhatsappBtn.addEventListener("click", () => {
+  const text = `Minha lista de compras (${state.items.length} itens):\n\n${formatListAsText()}`;
+  window.open(`https://wa.me/?text=${encodeURIComponent(text)}`, "_blank", "noopener,noreferrer");
+});
+
+els.shareListTelegramBtn.addEventListener("click", () => {
+  const text = `Minha lista de compras (${state.items.length} itens):\n\n${formatListAsText()}`;
+  const pageUrl = window.location.href.split("?")[0];
+  window.open(
+    `https://t.me/share/url?url=${encodeURIComponent(pageUrl)}&text=${encodeURIComponent(text)}`,
+    "_blank",
+    "noopener,noreferrer",
+  );
+});
+
+els.shareListEmailBtn.addEventListener("click", () => {
+  const text = `Minha lista de compras (${state.items.length} itens):\n\n${formatListAsText()}`;
+  window.location.href = `mailto:?subject=${encodeURIComponent("Minha lista de compras")}&body=${encodeURIComponent(text)}`;
 });
 
 async function runComparison(forceRefresh = false) {
@@ -1749,7 +1932,7 @@ function initAccessibilityAndTheme() {
 
   document.addEventListener("keydown", (e) => {
     if (e.key === "Escape") {
-      [els.accountModal, els.pasteModal, els.cartLinksModal, els.historyModal].forEach((m) =>
+      [els.accountModal, els.pasteModal, els.exportListModal, els.cartLinksModal, els.historyModal].forEach((m) =>
         m?.classList.add("hidden"),
       );
     }
@@ -1766,10 +1949,32 @@ if ("serviceWorker" in navigator) {
 
 (async function init() {
   await restoreSession();
+  let restoredLocal = false;
+  try {
+    const savedRaw = localStorage.getItem(CURRENT_LIST_KEY);
+    if (savedRaw) {
+      const saved = JSON.parse(savedRaw);
+      if (saved.cep && typeof saved.cep === "string") {
+        els.cepInput.value = saved.cep.length === 8 ? `${saved.cep.slice(0, 5)}-${saved.cep.slice(5)}` : saved.cep;
+      }
+      if (Array.isArray(saved.items) && saved.items.length > 0) {
+        state.items = saved.items;
+        restoredLocal = true;
+      }
+    }
+  } catch {
+    // ignore
+  }
   await checkCep();
   await Promise.all([loadSavedLists(), loadActiveAlerts()]);
-  const res = await fetch(apiUrl("/api/preset/cesta-sp"));
-  const data = await res.json();
-  state.items = data.items || [];
+  if (!restoredLocal) {
+    try {
+      const res = await fetch(apiUrl("/api/preset/cesta-sp"));
+      const data = await res.json();
+      state.items = data.items || [];
+    } catch {
+      state.items = [];
+    }
+  }
   renderShoppingList();
 })();

@@ -1,5 +1,5 @@
-const CACHE_NAME = "comparador-mercados-v17";
-const STATIC_ASSETS = ["./", "./index.html", "./privacidade.html", "./styles.css?v=17", "./app-settings.js?v=17", "./app.js?v=17", "./manifest.json", "./icon-192.png", "./icon-512.png"];
+const CACHE_NAME = "comparador-mercados-v18";
+const STATIC_ASSETS = ["./", "./index.html", "./privacidade.html", "./styles.css?v=18", "./app-settings.js?v=18", "./app.js?v=18", "./manifest.json", "./icon-192.png", "./icon-512.png"];
 
 self.addEventListener("install", (event) => {
   event.waitUntil(
