@@ -1213,6 +1213,53 @@ body {
   color: #0f172a;
 }
 
+/* High Contrast Mode (WCAG AAA) */
+[data-contrast="high"] {
+  --bg: #ffffff;
+  --surface: #ffffff;
+  --border: #000000;
+  --text: #000000;
+  --muted: #1f2937;
+  --primary: #004d40;
+  --primary-hover: #00332a;
+  --accent-bg: #e0f2f1;
+  --accent-border: #004d40;
+  --accent-text: #00251a;
+  --danger: #990000;
+}
+
+[data-theme="dark"][data-contrast="high"] {
+  --bg: #000000;
+  --surface: #000000;
+  --border: #ffffff;
+  --text: #ffffff;
+  --muted: #e5e7eb;
+  --primary: #ffeb3b;
+  --primary-hover: #fdd835;
+  --accent-bg: #111111;
+  --accent-border: #ffeb3b;
+  --accent-text: #ffeb3b;
+  --danger: #ff6b6b;
+}
+
+[data-contrast="high"] .btn,
+[data-contrast="high"] .panel,
+[data-contrast="high"] .card,
+[data-contrast="high"] input,
+[data-contrast="high"] select,
+[data-contrast="high"] textarea {
+  border-width: 2px;
+}
+
+[data-theme="dark"][data-contrast="high"] .btn-primary {
+  color: #000000;
+}
+
+[data-contrast="high"] a {
+  text-decoration: underline;
+  font-weight: 600;
+}
+
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after {
     animation-duration: 0.001ms !important;

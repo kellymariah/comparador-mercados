@@ -3,6 +3,7 @@ const apiUrl = (path) => `${API_BASE}${path}`;
 const TOKEN_KEY = "comparador_auth_token";
 const THEME_KEY = "comparador_theme";
 const FONT_SCALE_KEY = "comparador_font_scale";
+const CONTRAST_KEY = "comparador_contrast";
 
 function getAuthToken() {
   try {
@@ -123,6 +124,7 @@ const els = {
   logoutBtn: document.getElementById("logout-btn"),
   deleteAccountBtn: document.getElementById("delete-account-btn"),
   themeToggleBtn: document.getElementById("theme-toggle-btn"),
+  contrastToggleBtn: document.getElementById("contrast-toggle-btn"),
   fontDecBtn: document.getElementById("font-dec-btn"),
   fontIncBtn: document.getElementById("font-inc-btn"),
   toast: document.getElementById("toast"),
@@ -1496,12 +1498,29 @@ function applyFontScale(next) {
   }
 }
 
+let highContrast = false;
+function applyContrast(enabled) {
+  highContrast = Boolean(enabled);
+  if (highContrast) document.documentElement.setAttribute("data-contrast", "high");
+  else document.documentElement.removeAttribute("data-contrast");
+  if (els.contrastToggleBtn) {
+    els.contrastToggleBtn.setAttribute("aria-pressed", String(highContrast));
+    els.contrastToggleBtn.classList.toggle("active", highContrast);
+  }
+  try {
+    localStorage.setItem(CONTRAST_KEY, highContrast ? "high" : "normal");
+  } catch {
+    // ignore
+  }
+}
+
 function initAccessibilityAndTheme() {
   let savedTheme = "";
   try {
     savedTheme = localStorage.getItem(THEME_KEY) || "";
     const savedScale = Number(localStorage.getItem(FONT_SCALE_KEY));
     if (savedScale >= 90 && savedScale <= 130) applyFontScale(savedScale);
+    if (localStorage.getItem(CONTRAST_KEY) === "high") applyContrast(true);
   } catch {
     // ignore
   }
@@ -1512,6 +1531,7 @@ function initAccessibilityAndTheme() {
     const current = document.documentElement.getAttribute("data-theme");
     applyTheme(current === "dark" ? "light" : "dark");
   });
+  els.contrastToggleBtn?.addEventListener("click", () => applyContrast(!highContrast));
   els.fontDecBtn?.addEventListener("click", () => applyFontScale(fontScale - 10));
   els.fontIncBtn?.addEventListener("click", () => applyFontScale(fontScale + 10));
 
