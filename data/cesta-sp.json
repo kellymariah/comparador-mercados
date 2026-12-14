@@ -1,94 +1,107 @@
 [
   {
-    "id": "arroz-camil-5kg",
-    "query": "arroz branco camil tipo 1 5kg",
-    "ean": "7896006711155",
+    "id": "arroz-branco-5kg",
+    "query": "arroz branco tipo 1 5kg",
     "quantity": 1,
-    "allowEquivalent": true
+    "allowEquivalent": true,
+    "preferCheapest": true
   },
   {
     "id": "feijao-carioca-1kg",
-    "query": "feijao carioca camil 1kg",
+    "query": "feijao carioca 1kg",
     "quantity": 2,
-    "allowEquivalent": true
+    "allowEquivalent": true,
+    "preferCheapest": true
   },
   {
     "id": "oleo-soja-900ml",
-    "query": "oleo de soja liza 900ml",
-    "ean": "7896036090244",
+    "query": "oleo de soja 900ml",
     "quantity": 2,
-    "allowEquivalent": true
+    "allowEquivalent": true,
+    "preferCheapest": true
   },
   {
     "id": "acucar-refinado-1kg",
-    "query": "acucar refinado uniao 1kg",
+    "query": "acucar refinado 1kg",
     "quantity": 1,
-    "allowEquivalent": true
+    "allowEquivalent": true,
+    "preferCheapest": true
   },
   {
     "id": "cafe-torrado-500g",
-    "query": "cafe pilao tradicional 500g",
+    "query": "cafe torrado e moido 500g",
     "quantity": 1,
-    "allowEquivalent": true
+    "allowEquivalent": true,
+    "preferCheapest": true
   },
   {
     "id": "leite-integral-1l",
-    "query": "leite integral italac 1l",
+    "query": "leite integral 1l",
     "quantity": 4,
-    "allowEquivalent": true
+    "allowEquivalent": true,
+    "preferCheapest": true
   },
   {
     "id": "macarrao-espaguete-500g",
-    "query": "macarrao espaguete barilla 500g",
+    "query": "macarrao espaguete 500g",
     "quantity": 2,
-    "allowEquivalent": true
+    "allowEquivalent": true,
+    "preferCheapest": true
   },
   {
     "id": "molho-tomate-300g",
-    "query": "molho de tomate heinz tradicional 300g",
+    "query": "molho de tomate tradicional 300g",
     "quantity": 2,
-    "allowEquivalent": true
+    "allowEquivalent": true,
+    "preferCheapest": true
   },
   {
     "id": "farinha-trigo-1kg",
-    "query": "farinha de trigo dona benta 1kg",
+    "query": "farinha de trigo 1kg",
     "quantity": 1,
-    "allowEquivalent": true
+    "allowEquivalent": true,
+    "preferCheapest": true
   },
   {
     "id": "detergente-500ml",
-    "query": "detergente liquido ype neutro 500ml",
+    "query": "detergente liquido neutro 500ml",
     "quantity": 2,
-    "allowEquivalent": true
+    "allowEquivalent": true,
+    "preferCheapest": true
   },
   {
     "id": "sabao-po-1600g",
-    "query": "sabao em po omo lavagem perfeita 1,6kg",
+    "query": "sabao em po 1,6kg",
     "quantity": 1,
-    "allowEquivalent": true
+    "allowEquivalent": true,
+    "preferCheapest": true
   },
   {
     "id": "papel-higienico-12",
-    "query": "papel higienico neve folha dupla 12 rolos",
+    "query": "papel higienico folha dupla 12 rolos",
     "quantity": 1,
-    "allowEquivalent": true
+    "allowEquivalent": true,
+    "preferCheapest": true
   },
   {
     "id": "manteiga-200g",
-    "query": "manteiga aviacao com sal 200g",
+    "query": "manteiga com sal 200g",
     "quantity": 1,
-    "allowEquivalent": true
+    "allowEquivalent": true,
+    "preferCheapest": true
   },
   {
     "id": "leite-condensado-395g",
-    "query": "leite condensado moca 395g",
+    "query": "leite condensado 395g",
     "quantity": 2,
-    "allowEquivalent": true
+    "allowEquivalent": true,
+    "preferCheapest": true
   },
   {
     "id": "refrigerante-cola-2l",
-    "query": "refrigerante coca cola 2l",
+    "query": "refrigerante cola 2l",
     "quantity": 2,
-    "allowEquivalent": true
+    "allowEquivalent": true,
+    "preferCheapest": true
   }
 ]
