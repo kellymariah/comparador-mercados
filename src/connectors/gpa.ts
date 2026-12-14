@@ -104,7 +104,7 @@ export class GpaConnector implements RetailerConnector {
           customerPlus: true,
           partner: "linx",
         }),
-        signal: AbortSignal.timeout(9000),
+        signal: AbortSignal.timeout(6500),
       });
 
       if (!res.ok) return [];

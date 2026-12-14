@@ -197,7 +197,7 @@ export async function compareBasketForRetailer(
   let cacheHits = 0;
   let oldestCollectedAt = new Date().toISOString();
 
-  const matchedItems: MatchedBasketItem[] = await mapWithConcurrency(basket, 3, async (item) => {
+  const matchedItems: MatchedBasketItem[] = await mapWithConcurrency(basket, 8, async (item) => {
     const queryKey = buildQueryKey(item);
     let candidates: ProductOffer[];
 
@@ -217,46 +217,44 @@ export async function compareBasketForRetailer(
       const searchItem = item.preferCheapest
         ? { ...item, query: cleanedQuery, ean: undefined }
         : { ...item, query: cleanedQuery };
-      candidates = await connector.searchCandidates(region, searchItem);
+
       if (item.preferCheapest) {
         const genericQuery = buildGenericCheapestQuery(cleanedQuery);
+        const queries = [searchItem];
         if (genericQuery && genericQuery.toLowerCase() !== cleanedQuery.toLowerCase()) {
-          const genericList = await connector
-            .searchCandidates(region, { ...searchItem, query: genericQuery })
-            .catch(() => [] as ProductOffer[]);
-          candidates = [...candidates, ...genericList];
+          queries.push({ ...searchItem, query: genericQuery });
         }
-      }
-      const altBrands = item.preferCheapest
-        ? []
-        : (item.altBrands ?? []).map((b) => b.trim()).filter(Boolean).slice(0, 2);
-      if (altBrands.length > 0) {
-        const extraLists = await Promise.all(
-          altBrands.map((brand) =>
-            connector
-              .searchCandidates(region, {
-                ...item,
-                ean: undefined,
-                query: buildAltBrandQuery(cleanedQuery, brand),
-              })
-              .catch(() => [] as ProductOffer[]),
-          ),
+        const lists = await Promise.all(
+          queries.map((q) => connector.searchCandidates(region, q).catch(() => [] as ProductOffer[])),
         );
-        candidates = [...candidates, ...extraLists.flat()];
-      }
-      // Automatic fallback for long pasted product titles or store-exclusive brands (e.g. "Óleo de Soja Select 900ml")
-      if (item.allowEquivalent !== false && !item.preferCheapest) {
-        const initialMatch = matchOffer(item, candidates);
-        if (!initialMatch.offer) {
-          const fallbacks = buildSimplifiedFallbackQueries(cleanedQuery);
-          for (const fbQuery of fallbacks) {
-            const fbCandidates = await connector
-              .searchCandidates(region, { ...item, ean: undefined, query: fbQuery })
-              .catch(() => [] as ProductOffer[]);
-            if (fbCandidates.length > 0) {
-              candidates = [...candidates, ...fbCandidates];
-              if (matchOffer(item, candidates).offer) break;
-            }
+        candidates = lists.flat();
+      } else {
+        const altBrands = (item.altBrands ?? []).map((b) => b.trim()).filter(Boolean).slice(0, 2);
+        const initialQueries = [
+          searchItem,
+          ...altBrands.map((brand) => ({
+            ...item,
+            ean: undefined,
+            query: buildAltBrandQuery(cleanedQuery, brand),
+          })),
+        ];
+        const lists = await Promise.all(
+          initialQueries.map((q) => connector.searchCandidates(region, q).catch(() => [] as ProductOffer[])),
+        );
+        candidates = lists.flat();
+
+        // Automatic fallback for long pasted product titles or store-exclusive brands
+        if (item.allowEquivalent !== false && !matchOffer(item, candidates).offer) {
+          const fallbacks = buildSimplifiedFallbackQueries(cleanedQuery).slice(0, 2);
+          if (fallbacks.length > 0) {
+            const fbLists = await Promise.all(
+              fallbacks.map((fbQuery) =>
+                connector
+                  .searchCandidates(region, { ...item, ean: undefined, query: fbQuery })
+                  .catch(() => [] as ProductOffer[]),
+              ),
+            );
+            candidates = [...candidates, ...fbLists.flat()];
           }
         }
       }
