@@ -1074,6 +1074,52 @@ body {
   text-decoration: underline;
 }
 
+.missing-banner {
+  margin-bottom: 12px;
+  padding: 12px 14px;
+  border-radius: 10px;
+  border: 1px solid #fecaca;
+  background: #fef2f2;
+  color: #991b1b;
+  font-size: 0.86rem;
+}
+
+.missing-banner-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+  margin-bottom: 6px;
+}
+
+.missing-list-box {
+  margin-top: 8px;
+  padding: 6px 8px;
+  border-radius: 8px;
+  background: #fef2f2;
+  border: 1px solid #fecaca;
+  font-size: 0.8rem;
+  color: #991b1b;
+}
+
+.missing-list-box summary {
+  cursor: pointer;
+  font-weight: 600;
+}
+
+.missing-items-ul {
+  margin: 6px 0 4px;
+  padding-left: 16px;
+  max-height: 150px;
+  overflow-y: auto;
+}
+
+.missing-items-ul li {
+  margin-bottom: 2px;
+}
+
+
 
 
 

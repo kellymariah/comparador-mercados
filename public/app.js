@@ -75,6 +75,7 @@ const els = {
   resultsContent: document.getElementById("results-content"),
   alertsTriggered: document.getElementById("alerts-triggered"),
   splitBasketBanner: document.getElementById("split-basket-banner"),
+  missingGlobalBanner: document.getElementById("missing-global-banner"),
   sortSelect: document.getElementById("sort-select"),
   itemFilterSelect: document.getElementById("item-filter-select"),
   tableSearch: document.getElementById("table-search"),
@@ -664,6 +665,37 @@ function renderComparison() {
   const results = getFilteredSortedResults();
   const bestSlug = results.find((r) => r.foundCount > 0)?.retailerSlug;
 
+  // Global missing items (not found in ANY currently selected supermarket)
+  const missingEverywhere = state.items.filter((_, idx) =>
+    results.length > 0 && results.every((r) => !r.items[idx]?.offer),
+  );
+  if (missingEverywhere.length > 0) {
+    els.missingGlobalBanner.classList.remove("hidden");
+    els.missingGlobalBanner.innerHTML = `
+      <div class="missing-banner-head">
+        <strong>Não encontrados em nenhum mercado selecionado (${missingEverywhere.length}):</strong>
+        <button class="mini-link" id="copy-global-missing-btn" type="button">Copiar faltantes</button>
+      </div>
+      <ul class="missing-items-ul">
+        ${missingEverywhere.map((it) => `<li>${escapeHtml(it.query)}</li>`).join("")}
+      </ul>
+    `;
+    const copyBtn = document.getElementById("copy-global-missing-btn");
+    if (copyBtn) {
+      copyBtn.addEventListener("click", async () => {
+        const text = missingEverywhere.map((it) => `${it.quantity > 1 ? `${it.quantity}x ` : ""}${it.query}`).join("\n");
+        try {
+          await navigator.clipboard.writeText(text);
+          showToast("Itens faltantes copiados!");
+        } catch {
+          showToast("Não foi possível copiar automaticamente.");
+        }
+      });
+    }
+  } else {
+    els.missingGlobalBanner.classList.add("hidden");
+  }
+
   els.summaryCards.innerHTML = results
     .map((r) => {
       const isBest = r.retailerSlug === bestSlug;
@@ -690,6 +722,18 @@ function renderComparison() {
             }</div>`
           : "";
 
+      const missingInStore = (r.items || []).filter((m) => !m?.offer).map((m) => m.item);
+      const missingStoreHtml =
+        missingInStore.length > 0
+          ? `<details class="missing-list-box">
+               <summary>Faltaram ${missingInStore.length} ${missingInStore.length === 1 ? "item" : "itens"} neste mercado</summary>
+               <ul class="missing-items-ul">
+                 ${missingInStore.map((it) => `<li>${escapeHtml(it.query)}</li>`).join("")}
+               </ul>
+               <button class="mini-link" data-copy-missing="${escapeHtml(r.retailerSlug)}" type="button">Copiar faltantes</button>
+             </details>`
+          : "";
+
       return `
         <div class="card ${isBest ? "best" : ""}">
           <div class="card-top">
@@ -701,11 +745,28 @@ function renderComparison() {
           <div class="card-line">Subtotal dos itens: ${brl(r.itemsSubtotal)}</div>
           <div class="card-line">Frete: ${freteLabel}</div>
           ${r.shipping.note ? `<div class="card-warn">${escapeHtml(r.shipping.note)}</div>` : ""}
+          ${missingStoreHtml}
           ${cartActionHtml}
         </div>
       `;
     })
     .join("");
+
+  els.summaryCards.querySelectorAll("[data-copy-missing]").forEach((btn) => {
+    btn.addEventListener("click", async () => {
+      const slug = btn.dataset.copyMissing;
+      const r = results.find((x) => x.retailerSlug === slug);
+      if (!r) return;
+      const missing = (r.items || []).filter((m) => !m?.offer).map((m) => m.item);
+      const text = missing.map((it) => `${it.quantity > 1 ? `${it.quantity}x ` : ""}${it.query}`).join("\n");
+      try {
+        await navigator.clipboard.writeText(text);
+        showToast(`Faltantes de ${r.retailerName} copiados!`);
+      } catch {
+        showToast("Não foi possível copiar automaticamente.");
+      }
+    });
+  });
 
   const visibleIndices = getFilteredItemIndices(results);
   els.visibleItemsCount.textContent = String(visibleIndices.length);
