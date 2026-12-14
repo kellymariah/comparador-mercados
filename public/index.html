@@ -11,32 +11,35 @@
     <link rel="manifest" href="./manifest.json" />
     <link rel="icon" type="image/svg+xml" href="./icon.svg" />
     <link rel="apple-touch-icon" href="./icon-192.png" />
-    <link rel="stylesheet" href="./styles.css?v=14" />
+    <link rel="stylesheet" href="./styles.css?v=15" />
   </head>
   <body>
     <a href="#main-content" class="skip-link">Pular para o conteúdo principal</a>
+    <div class="utility-bar">
+      <div class="container utility-bar-inner">
+        <div class="a11y-controls" role="group" aria-label="Aparência e acessibilidade">
+          <span class="utility-label">Acessibilidade:</span>
+          <button id="font-dec-btn" class="utility-btn" type="button" aria-label="Diminuir tamanho da fonte" title="Diminuir fonte">A-</button>
+          <button id="font-inc-btn" class="utility-btn" type="button" aria-label="Aumentar tamanho da fonte" title="Aumentar fonte">A+</button>
+          <button id="contrast-toggle-btn" class="utility-btn" type="button" aria-pressed="false" title="Alternar alto contraste">Alto contraste</button>
+          <button id="theme-toggle-btn" class="utility-btn" type="button" aria-pressed="false" title="Alternar tema claro e escuro">Tema escuro</button>
+        </div>
+        <button id="account-btn" class="utility-btn utility-account-btn" type="button">Entrar / Criar conta</button>
+      </div>
+    </div>
     <header class="topbar">
       <div class="container topbar-inner">
-        <div>
+        <div class="brand-block">
           <h1>Comparador de Supermercados</h1>
           <p class="subtitle">Cobertura multi-estado (SP, RJ, MG, SC, PR e mais) · Preços reais por CEP, R$/kg ou R$/L e frete</p>
         </div>
-        <div class="topbar-right">
-          <div class="cep-box">
-            <label for="cep-input">Seu CEP</label>
-            <div class="cep-row">
-              <input id="cep-input" type="text" maxlength="9" placeholder="01310-100" value="01310-100" />
-              <button id="cep-check-btn" class="btn btn-secondary">Verificar CEP</button>
-            </div>
-            <div id="cep-status" class="cep-status" role="status" aria-live="polite"></div>
+        <div class="cep-box">
+          <label for="cep-input">Seu CEP</label>
+          <div class="cep-row">
+            <input id="cep-input" type="text" maxlength="9" placeholder="01310-100" value="01310-100" />
+            <button id="cep-check-btn" class="btn btn-primary">Verificar CEP</button>
           </div>
-          <div class="a11y-controls" role="group" aria-label="Aparência e acessibilidade">
-            <button id="font-dec-btn" class="btn btn-secondary btn-sm" type="button" aria-label="Diminuir tamanho da fonte" title="Diminuir fonte">A-</button>
-            <button id="font-inc-btn" class="btn btn-secondary btn-sm" type="button" aria-label="Aumentar tamanho da fonte" title="Aumentar fonte">A+</button>
-            <button id="contrast-toggle-btn" class="btn btn-secondary btn-sm" type="button" aria-pressed="false" title="Alternar alto contraste">Alto contraste</button>
-            <button id="theme-toggle-btn" class="btn btn-secondary btn-sm" type="button" aria-pressed="false" title="Alternar tema claro e escuro">Tema escuro</button>
-          </div>
-          <button id="account-btn" class="btn btn-secondary account-btn" type="button">Entrar / Criar conta</button>
+          <div id="cep-status" class="cep-status" role="status" aria-live="polite"></div>
         </div>
       </div>
       <div class="container">
@@ -307,7 +310,7 @@
 
     <div id="toast" class="toast hidden" role="status" aria-live="polite"></div>
 
-    <script src="./app-settings.js?v=14"></script>
-    <script type="module" src="./app.js?v=14"></script>
+    <script src="./app-settings.js?v=15"></script>
+    <script type="module" src="./app.js?v=15"></script>
   </body>
 </html>
