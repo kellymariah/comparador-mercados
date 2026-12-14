@@ -1373,6 +1373,117 @@ body {
   }
 }
 
+/* Anti-bot, Verification & Share Buttons */
+.hp-field {
+  position: absolute;
+  left: -10000px;
+  top: auto;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+}
+
+.captcha-box {
+  background: var(--bg);
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  padding: 10px 12px;
+}
+
+.captcha-label {
+  font-size: 0.78rem;
+  font-weight: 600;
+  color: var(--muted);
+  margin-bottom: 6px;
+}
+
+.captcha-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.captcha-prompt {
+  font-weight: 700;
+  font-size: 0.95rem;
+  color: var(--text);
+  min-width: 112px;
+}
+
+.captcha-input {
+  width: 96px;
+  padding: 6px 10px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: var(--surface);
+  color: var(--text);
+  font-size: 0.9rem;
+}
+
+.verify-dev-box {
+  background: var(--accent-soft);
+  border: 1px solid var(--accent-border);
+  color: var(--accent-text);
+  border-radius: 10px;
+  padding: 10px 12px;
+  margin: 10px 0;
+  font-size: 0.86rem;
+}
+
+.verify-code-input {
+  font-size: 1.35rem;
+  letter-spacing: 6px;
+  text-align: center;
+  font-weight: 700;
+}
+
+.verify-actions {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  margin-top: 12px;
+  gap: 8px;
+}
+
+.share-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.share-btn-whatsapp {
+  background: #16a34a;
+  color: #ffffff;
+  border: 1px solid #15803d;
+}
+
+.share-btn-whatsapp:hover {
+  background: #15803d;
+}
+
+.share-btn-telegram {
+  background: #0284c7;
+  color: #ffffff;
+  border: 1px solid #0369a1;
+}
+
+.share-btn-telegram:hover {
+  background: #0369a1;
+}
+
+.share-btn-email {
+  background: var(--surface);
+  color: var(--text);
+  border: 1px solid var(--border);
+}
+
+.share-btn-email:hover {
+  border-color: var(--primary);
+  color: var(--primary);
+}
+
+
 
 
 

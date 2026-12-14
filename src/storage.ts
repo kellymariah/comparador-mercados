@@ -1,4 +1,4 @@
-import { randomBytes, scryptSync, timingSafeEqual } from "node:crypto";
+import { randomBytes, randomInt, scryptSync, timingSafeEqual } from "node:crypto";
 import { mkdirSync } from "node:fs";
 import { dirname, resolve } from "node:path";
 import { DatabaseSync } from "node:sqlite";
@@ -8,13 +8,28 @@ const DEFAULT_DB_PATH = resolve(process.cwd(), "data/comparador.sqlite");
 const REGION_TTL_MS = 24 * 60 * 60 * 1000; // 24 hours
 const SEARCH_TTL_MS = 3 * 60 * 60 * 1000; // 3 hours
 const SESSION_TTL_MS = 30 * 24 * 60 * 60 * 1000; // 30 days
+const VERIFICATION_TTL_MS = 30 * 60 * 1000; // 30 minutes
 
 export interface UserAccount {
   id: string;
   name: string;
   email: string;
   defaultCep: string | null;
+  verified: boolean;
   createdAt: string;
+}
+
+export class UnverifiedAccountError extends Error {
+  email: string;
+  constructor(email: string) {
+    super("Conta ainda não confirmada. Digite o código de 6 dígitos para ativar sua conta.");
+    this.name = "UnverifiedAccountError";
+    this.email = email;
+  }
+}
+
+function generateVerificationCode(): string {
+  return String(randomInt(100000, 1000000));
 }
 
 function hashPassword(password: string): string {
@@ -140,6 +155,9 @@ export class LocalStorage {
         email TEXT NOT NULL UNIQUE,
         password_hash TEXT NOT NULL,
         default_cep TEXT,
+        verified INTEGER NOT NULL DEFAULT 1,
+        verification_code TEXT,
+        verification_expires_at INTEGER,
         created_at TEXT NOT NULL
       );
 
@@ -151,9 +169,12 @@ export class LocalStorage {
       );
     `);
 
-    // Safe migration for existing SQLite databases created before user accounts
+    // Safe migration for existing SQLite databases created before user accounts / verification
     this.ensureColumn("saved_lists", "user_id", "TEXT");
     this.ensureColumn("price_alerts", "user_id", "TEXT");
+    this.ensureColumn("users", "verified", "INTEGER NOT NULL DEFAULT 1");
+    this.ensureColumn("users", "verification_code", "TEXT");
+    this.ensureColumn("users", "verification_expires_at", "INTEGER");
   }
 
   private ensureColumn(table: string, column: string, definition: string) {
@@ -168,7 +189,7 @@ export class LocalStorage {
     email: string;
     password: string;
     defaultCep?: string | null;
-  }): { user: UserAccount; token: string } {
+  }): { user: UserAccount; verificationCode: string } {
     const name = input.name.trim();
     const email = input.email.trim().toLowerCase();
     const password = input.password;
@@ -176,31 +197,150 @@ export class LocalStorage {
     if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) throw new Error("Informe um e-mail válido.");
     if (password.length < 6) throw new Error("A senha deve ter pelo menos 6 caracteres.");
 
-    const existing = this.db.prepare("SELECT id FROM users WHERE email = ?").get(email);
-    if (existing) throw new Error("Já existe uma conta cadastrada com este e-mail.");
+    const existing = this.db
+      .prepare("SELECT id, verified FROM users WHERE email = ?")
+      .get(email) as { id: string; verified: number } | undefined;
+    if (existing) {
+      if (existing.verified === 0) {
+        throw new UnverifiedAccountError(email);
+      }
+      throw new Error("Já existe uma conta cadastrada com este e-mail.");
+    }
 
     const user: UserAccount = {
       id: `usr-${Date.now()}-${randomBytes(4).toString("hex")}`,
       name,
       email,
       defaultCep: input.defaultCep ? input.defaultCep.replace(/\D/g, "") || null : null,
+      verified: false,
       createdAt: new Date().toISOString(),
     };
     const passwordHash = hashPassword(password);
+    const verificationCode = generateVerificationCode();
+    const expiresAt = Date.now() + VERIFICATION_TTL_MS;
     this.db
       .prepare(
-        "INSERT INTO users (id, name, email, password_hash, default_cep, created_at) VALUES (?, ?, ?, ?, ?, ?)",
+        `INSERT INTO users (id, name, email, password_hash, default_cep, verified, verification_code, verification_expires_at, created_at)
+         VALUES (?, ?, ?, ?, ?, 0, ?, ?, ?)`,
       )
-      .run(user.id, user.name, user.email, passwordHash, user.defaultCep, user.createdAt);
+      .run(
+        user.id,
+        user.name,
+        user.email,
+        passwordHash,
+        user.defaultCep,
+        verificationCode,
+        expiresAt,
+        user.createdAt,
+      );
 
-    const token = this.createSession(user.id);
-    return { user, token };
+    return { user, verificationCode };
+  }
+
+  verifyAccount(emailRaw: string, codeRaw: string): { user: UserAccount; token: string } {
+    const email = emailRaw.trim().toLowerCase();
+    const code = codeRaw.replace(/\D/g, "");
+    if (code.length !== 6) {
+      throw new Error("Informe o código de confirmação de 6 dígitos.");
+    }
+
+    const row = this.db
+      .prepare(
+        `SELECT id, name, email, default_cep, verified, verification_code, verification_expires_at, created_at
+         FROM users WHERE email = ?`,
+      )
+      .get(email) as
+      | {
+          id: string;
+          name: string;
+          email: string;
+          default_cep: string | null;
+          verified: number;
+          verification_code: string | null;
+          verification_expires_at: number | null;
+          created_at: string;
+        }
+      | undefined;
+
+    if (!row) throw new Error("Conta não encontrada para este e-mail.");
+    if (row.verified === 1) {
+      const user: UserAccount = {
+        id: row.id,
+        name: row.name,
+        email: row.email,
+        defaultCep: row.default_cep,
+        verified: true,
+        createdAt: row.created_at,
+      };
+      return { user, token: this.createSession(user.id) };
+    }
+
+    if (!row.verification_code || !row.verification_expires_at || Date.now() > row.verification_expires_at) {
+      throw new Error("Código expirado. Clique em 'Reenviar código' para gerar um novo.");
+    }
+
+    const expectedBuf = Buffer.from(row.verification_code, "utf8");
+    const gotBuf = Buffer.from(code, "utf8");
+    if (expectedBuf.length !== gotBuf.length || !timingSafeEqual(expectedBuf, gotBuf)) {
+      throw new Error("Código de confirmação incorreto.");
+    }
+
+    this.db
+      .prepare("UPDATE users SET verified = 1, verification_code = NULL, verification_expires_at = NULL WHERE id = ?")
+      .run(row.id);
+
+    const user: UserAccount = {
+      id: row.id,
+      name: row.name,
+      email: row.email,
+      defaultCep: row.default_cep,
+      verified: true,
+      createdAt: row.created_at,
+    };
+    return { user, token: this.createSession(user.id) };
+  }
+
+  resendVerificationCode(emailRaw: string): { user: UserAccount; verificationCode: string } {
+    const email = emailRaw.trim().toLowerCase();
+    const row = this.db
+      .prepare("SELECT id, name, email, default_cep, verified, created_at FROM users WHERE email = ?")
+      .get(email) as
+      | {
+          id: string;
+          name: string;
+          email: string;
+          default_cep: string | null;
+          verified: number;
+          created_at: string;
+        }
+      | undefined;
+
+    if (!row) throw new Error("Conta não encontrada para este e-mail.");
+    if (row.verified === 1) throw new Error("Esta conta já está confirmada. Faça login.");
+
+    const verificationCode = generateVerificationCode();
+    const expiresAt = Date.now() + VERIFICATION_TTL_MS;
+    this.db
+      .prepare("UPDATE users SET verification_code = ?, verification_expires_at = ? WHERE id = ?")
+      .run(verificationCode, expiresAt, row.id);
+
+    return {
+      user: {
+        id: row.id,
+        name: row.name,
+        email: row.email,
+        defaultCep: row.default_cep,
+        verified: false,
+        createdAt: row.created_at,
+      },
+      verificationCode,
+    };
   }
 
   loginUser(emailRaw: string, password: string): { user: UserAccount; token: string } {
     const email = emailRaw.trim().toLowerCase();
     const row = this.db
-      .prepare("SELECT id, name, email, password_hash, default_cep, created_at FROM users WHERE email = ?")
+      .prepare("SELECT id, name, email, password_hash, default_cep, verified, created_at FROM users WHERE email = ?")
       .get(email) as
       | {
           id: string;
@@ -208,6 +348,7 @@ export class LocalStorage {
           email: string;
           password_hash: string;
           default_cep: string | null;
+          verified: number;
           created_at: string;
         }
       | undefined;
@@ -216,11 +357,16 @@ export class LocalStorage {
       throw new Error("E-mail ou senha inválidos.");
     }
 
+    if (row.verified === 0) {
+      throw new UnverifiedAccountError(row.email);
+    }
+
     const user: UserAccount = {
       id: row.id,
       name: row.name,
       email: row.email,
       defaultCep: row.default_cep,
+      verified: true,
       createdAt: row.created_at,
     };
     const token = this.createSession(user.id);
@@ -241,7 +387,7 @@ export class LocalStorage {
     if (!token) return null;
     const row = this.db
       .prepare(
-        `SELECT u.id, u.name, u.email, u.default_cep, u.created_at, s.expires_at
+        `SELECT u.id, u.name, u.email, u.default_cep, u.verified, u.created_at, s.expires_at
          FROM sessions s
          JOIN users u ON u.id = s.user_id
          WHERE s.token = ?`,
@@ -252,13 +398,14 @@ export class LocalStorage {
           name: string;
           email: string;
           default_cep: string | null;
+          verified: number;
           created_at: string;
           expires_at: number;
         }
       | undefined;
 
     if (!row) return null;
-    if (row.expires_at < Date.now()) {
+    if (row.expires_at < Date.now() || row.verified === 0) {
       this.db.prepare("DELETE FROM sessions WHERE token = ?").run(token);
       return null;
     }
@@ -267,6 +414,7 @@ export class LocalStorage {
       name: row.name,
       email: row.email,
       defaultCep: row.default_cep,
+      verified: true,
       createdAt: row.created_at,
     };
   }

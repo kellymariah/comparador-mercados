@@ -30,6 +30,10 @@ function authHeaders(extra = {}) {
 const state = {
   user: null,
   authMode: "login",
+  challengeToken: "",
+  pendingVerifyEmail: "",
+  pendingVerifyDelivery: "",
+  pendingVerifyDevCode: "",
   cep: "01310100",
   cepInfo: null,
   regions: [],
@@ -70,6 +74,10 @@ const els = {
   activeAlertsList: document.getElementById("active-alerts-list"),
   compareMeta: document.getElementById("compare-meta"),
   exportActions: document.getElementById("export-actions"),
+  shareWhatsappBtn: document.getElementById("share-whatsapp-btn"),
+  shareTelegramBtn: document.getElementById("share-telegram-btn"),
+  shareEmailBtn: document.getElementById("share-email-btn"),
+  shareNativeBtn: document.getElementById("share-native-btn"),
   copyWhatsappBtn: document.getElementById("copy-whatsapp-btn"),
   exportCsvBtn: document.getElementById("export-csv-btn"),
   resultsEmpty: document.getElementById("results-empty"),
@@ -109,6 +117,7 @@ const els = {
   accountClose: document.getElementById("account-close"),
   accountModalTitle: document.getElementById("account-modal-title"),
   accountGuestView: document.getElementById("account-guest-view"),
+  accountVerifyView: document.getElementById("account-verify-view"),
   accountUserView: document.getElementById("account-user-view"),
   tabLoginBtn: document.getElementById("tab-login-btn"),
   tabRegisterBtn: document.getElementById("tab-register-btn"),
@@ -118,7 +127,21 @@ const els = {
   authName: document.getElementById("auth-name"),
   authEmail: document.getElementById("auth-email"),
   authPassword: document.getElementById("auth-password"),
+  authWebsite: document.getElementById("auth-website"),
+  authCaptchaWrap: document.getElementById("auth-captcha-wrap"),
+  authCaptchaPrompt: document.getElementById("auth-captcha-prompt"),
+  authCaptchaAnswer: document.getElementById("auth-captcha-answer"),
+  authCaptchaRefresh: document.getElementById("auth-captcha-refresh"),
   authSubmitBtn: document.getElementById("auth-submit-btn"),
+  verifyEmailLabel: document.getElementById("verify-email-label"),
+  verifyDeliveryHint: document.getElementById("verify-delivery-hint"),
+  verifyDevBox: document.getElementById("verify-dev-box"),
+  verifyError: document.getElementById("verify-error"),
+  verifyForm: document.getElementById("verify-form"),
+  verifyCodeInput: document.getElementById("verify-code-input"),
+  verifySubmitBtn: document.getElementById("verify-submit-btn"),
+  verifyResendBtn: document.getElementById("verify-resend-btn"),
+  verifyBackBtn: document.getElementById("verify-back-btn"),
   accountUserName: document.getElementById("account-user-name"),
   accountUserEmail: document.getElementById("account-user-email"),
   logoutBtn: document.getElementById("logout-btn"),
@@ -1175,8 +1198,8 @@ function exportCsv() {
   showToast("CSV exportado!");
 }
 
-async function copyWhatsappSummary() {
-  if (!state.lastComparison) return;
+function buildShareSummary() {
+  if (!state.lastComparison) return null;
   const { cepInfo, splitBasket } = state.lastComparison;
   const results = getFilteredSortedResults();
   const lines = [
@@ -1202,12 +1225,60 @@ async function copyWhatsappSummary() {
     );
   }
 
+  const pageUrl = window.location.href.split("?")[0];
+  lines.push("");
+  lines.push(`Compare também: ${pageUrl}`);
+
+  return {
+    title: `Comparativo de Supermercados — CEP ${cepInfo.cep}`,
+    text: lines.join("\n"),
+    url: pageUrl,
+  };
+}
+
+async function copyWhatsappSummary() {
+  const summary = buildShareSummary();
+  if (!summary) return;
   try {
-    await navigator.clipboard.writeText(lines.join("\n"));
+    await navigator.clipboard.writeText(summary.text);
     showToast("Resumo copiado para a área de transferência!");
   } catch {
-    prompt("Copie o resumo abaixo:", lines.join("\n"));
+    prompt("Copie o resumo abaixo:", summary.text);
   }
+}
+
+function shareViaWhatsapp() {
+  const summary = buildShareSummary();
+  if (!summary) return;
+  window.open(`https://wa.me/?text=${encodeURIComponent(summary.text)}`, "_blank", "noopener,noreferrer");
+}
+
+function shareViaTelegram() {
+  const summary = buildShareSummary();
+  if (!summary) return;
+  const url = `https://t.me/share/url?url=${encodeURIComponent(summary.url)}&text=${encodeURIComponent(summary.text)}`;
+  window.open(url, "_blank", "noopener,noreferrer");
+}
+
+function shareViaEmail() {
+  const summary = buildShareSummary();
+  if (!summary) return;
+  const mailto = `mailto:?subject=${encodeURIComponent(summary.title)}&body=${encodeURIComponent(summary.text)}`;
+  window.location.href = mailto;
+}
+
+async function shareNative() {
+  const summary = buildShareSummary();
+  if (!summary) return;
+  if (navigator.share) {
+    try {
+      await navigator.share({ title: summary.title, text: summary.text, url: summary.url });
+      return;
+    } catch (err) {
+      if (err && err.name === "AbortError") return;
+    }
+  }
+  await copyWhatsappSummary();
 }
 
 els.sortSelect.addEventListener("change", () => {
@@ -1237,6 +1308,13 @@ els.viewCardsBtn.addEventListener("click", () => {
 
 els.exportCsvBtn.addEventListener("click", exportCsv);
 els.copyWhatsappBtn.addEventListener("click", () => void copyWhatsappSummary());
+els.shareWhatsappBtn.addEventListener("click", shareViaWhatsapp);
+els.shareTelegramBtn.addEventListener("click", shareViaTelegram);
+els.shareEmailBtn.addEventListener("click", shareViaEmail);
+if (navigator.share && els.shareNativeBtn) {
+  els.shareNativeBtn.classList.remove("hidden");
+  els.shareNativeBtn.addEventListener("click", () => void shareNative());
+}
 els.historyClose.addEventListener("click", () => els.historyModal.classList.add("hidden"));
 els.historyModal.addEventListener("click", (e) => {
   if (e.target === els.historyModal) els.historyModal.classList.add("hidden");
@@ -1330,25 +1408,73 @@ els.cepCheckBtn.addEventListener("click", () => void checkCep());
 els.compareBtn.addEventListener("click", () => void runComparison(false));
 els.refreshBtn.addEventListener("click", () => void runComparison(true));
 
+async function loadAuthChallenge() {
+  if (!els.authCaptchaPrompt) return;
+  els.authCaptchaPrompt.textContent = "Carregando...";
+  els.authCaptchaAnswer.value = "";
+  state.challengeToken = "";
+  try {
+    const res = await fetch(apiUrl("/api/auth/challenge"));
+    const data = await res.json();
+    if (!res.ok) throw new Error(data.error || "Erro ao carregar desafio.");
+    state.challengeToken = data.challengeToken || "";
+    els.authCaptchaPrompt.textContent = data.prompt || "Quanto é 2 + 2?";
+  } catch {
+    els.authCaptchaPrompt.textContent = "Clique em Trocar";
+  }
+}
+
+function openVerifyStep(email, delivery, devCode) {
+  state.pendingVerifyEmail = email;
+  state.pendingVerifyDelivery = delivery || "preview";
+  state.pendingVerifyDevCode = devCode || "";
+  els.verifyError.classList.add("hidden");
+  els.verifyCodeInput.value = "";
+  renderAccountUI();
+  els.verifyCodeInput.focus();
+}
+
 function renderAccountUI() {
   if (state.user) {
     const firstName = escapeHtml(state.user.name.split(" ")[0]);
     els.accountBtn.innerHTML = `<span class="hide-mobile">Conta: </span>${firstName}`;
     els.accountModalTitle.textContent = "Minha conta";
     els.accountGuestView.classList.add("hidden");
+    els.accountVerifyView.classList.add("hidden");
     els.accountUserView.classList.remove("hidden");
     els.accountUserName.textContent = state.user.name;
     els.accountUserEmail.textContent = state.user.email;
+  } else if (state.pendingVerifyEmail) {
+    els.accountBtn.innerHTML = `<span class="hide-mobile">Entrar / Criar conta</span><span class="show-mobile">Entrar</span>`;
+    els.accountModalTitle.textContent = "Confirmar conta";
+    els.accountUserView.classList.add("hidden");
+    els.accountGuestView.classList.add("hidden");
+    els.accountVerifyView.classList.remove("hidden");
+    els.verifyEmailLabel.textContent = state.pendingVerifyEmail;
+    if (state.pendingVerifyDevCode) {
+      els.verifyDeliveryHint.textContent =
+        "Envio automático de e-mail ainda não configurado no servidor. Use o código abaixo para confirmar sua conta agora:";
+      els.verifyDevBox.innerHTML = `Código de confirmação: <strong style="font-size:1.15rem;letter-spacing:3px;">${escapeHtml(state.pendingVerifyDevCode)}</strong>`;
+      els.verifyDevBox.classList.remove("hidden");
+    } else {
+      els.verifyDeliveryHint.textContent =
+        "Digite o código de 6 dígitos enviado para o seu e-mail (verifique também a caixa de spam).";
+      els.verifyDevBox.classList.add("hidden");
+    }
   } else {
     els.accountBtn.innerHTML = `<span class="hide-mobile">Entrar / Criar conta</span><span class="show-mobile">Entrar</span>`;
     els.accountModalTitle.textContent = state.authMode === "register" ? "Criar conta" : "Entrar na conta";
     els.accountUserView.classList.add("hidden");
+    els.accountVerifyView.classList.add("hidden");
     els.accountGuestView.classList.remove("hidden");
     els.tabLoginBtn.classList.toggle("active", state.authMode === "login");
     els.tabRegisterBtn.classList.toggle("active", state.authMode === "register");
-    els.authNameWrap.classList.toggle("hidden", state.authMode !== "register");
-    els.authName.required = state.authMode === "register";
-    els.authSubmitBtn.textContent = state.authMode === "register" ? "Criar conta" : "Entrar";
+    const isReg = state.authMode === "register";
+    els.authNameWrap.classList.toggle("hidden", !isReg);
+    els.authName.required = isReg;
+    els.authCaptchaWrap.classList.toggle("hidden", !isReg);
+    els.authCaptchaAnswer.required = isReg;
+    els.authSubmitBtn.textContent = isReg ? "Criar conta" : "Entrar";
   }
 }
 
@@ -1378,8 +1504,12 @@ async function restoreSession() {
 
 els.accountBtn.addEventListener("click", () => {
   els.authError.classList.add("hidden");
+  els.verifyError.classList.add("hidden");
   renderAccountUI();
   els.accountModal.classList.remove("hidden");
+  if (!state.user && state.authMode === "register" && !state.pendingVerifyEmail) {
+    void loadAuthChallenge();
+  }
 });
 els.accountClose.addEventListener("click", () => els.accountModal.classList.add("hidden"));
 els.accountModal.addEventListener("click", (e) => {
@@ -1387,14 +1517,18 @@ els.accountModal.addEventListener("click", (e) => {
 });
 els.tabLoginBtn.addEventListener("click", () => {
   state.authMode = "login";
+  state.pendingVerifyEmail = "";
   els.authError.classList.add("hidden");
   renderAccountUI();
 });
 els.tabRegisterBtn.addEventListener("click", () => {
   state.authMode = "register";
+  state.pendingVerifyEmail = "";
   els.authError.classList.add("hidden");
   renderAccountUI();
+  void loadAuthChallenge();
 });
+els.authCaptchaRefresh.addEventListener("click", () => void loadAuthChallenge());
 
 els.authForm.addEventListener("submit", async (e) => {
   e.preventDefault();
@@ -1409,6 +1543,9 @@ els.authForm.addEventListener("submit", async (e) => {
             email: els.authEmail.value.trim(),
             password: els.authPassword.value,
             defaultCep: state.cep,
+            challengeToken: state.challengeToken,
+            challengeAnswer: els.authCaptchaAnswer.value.trim(),
+            website: els.authWebsite.value,
           }
         : {
             email: els.authEmail.value.trim(),
@@ -1420,20 +1557,92 @@ els.authForm.addEventListener("submit", async (e) => {
       body: JSON.stringify(payload),
     });
     const data = await res.json();
-    if (!res.ok) throw new Error(data.error || "Erro ao autenticar.");
+    if (data.requiresVerification) {
+      openVerifyStep(data.email || els.authEmail.value.trim(), data.emailDelivery, data.devCode);
+      showToast("Confirme o código de 6 dígitos para ativar sua conta.");
+      return;
+    }
+    if (!res.ok) {
+      if (state.authMode === "register") void loadAuthChallenge();
+      throw new Error(data.error || "Erro ao autenticar.");
+    }
     setAuthToken(data.token);
     state.user = data.user;
+    state.pendingVerifyEmail = "";
     els.authForm.reset();
     renderAccountUI();
     els.accountModal.classList.add("hidden");
     await Promise.all([loadSavedLists(), loadActiveAlerts()]);
-    showToast(state.authMode === "register" ? "Conta criada com sucesso!" : "Login realizado!");
+    showToast("Login realizado!");
   } catch (err) {
     els.authError.textContent = err.message;
     els.authError.classList.remove("hidden");
   } finally {
     els.authSubmitBtn.disabled = false;
   }
+});
+
+els.verifyForm.addEventListener("submit", async (e) => {
+  e.preventDefault();
+  els.verifyError.classList.add("hidden");
+  els.verifySubmitBtn.disabled = true;
+  try {
+    const res = await fetch(apiUrl("/api/auth/verify"), {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        email: state.pendingVerifyEmail,
+        code: els.verifyCodeInput.value.trim(),
+      }),
+    });
+    const data = await res.json();
+    if (!res.ok) throw new Error(data.error || "Código inválido.");
+    setAuthToken(data.token);
+    state.user = data.user;
+    state.pendingVerifyEmail = "";
+    state.pendingVerifyDevCode = "";
+    els.authForm.reset();
+    els.verifyForm.reset();
+    renderAccountUI();
+    els.accountModal.classList.add("hidden");
+    await Promise.all([loadSavedLists(), loadActiveAlerts()]);
+    showToast("Conta confirmada com sucesso!");
+  } catch (err) {
+    els.verifyError.textContent = err.message;
+    els.verifyError.classList.remove("hidden");
+  } finally {
+    els.verifySubmitBtn.disabled = false;
+  }
+});
+
+els.verifyResendBtn.addEventListener("click", async () => {
+  els.verifyError.classList.add("hidden");
+  els.verifyResendBtn.disabled = true;
+  try {
+    const res = await fetch(apiUrl("/api/auth/resend-code"), {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ email: state.pendingVerifyEmail }),
+    });
+    const data = await res.json();
+    if (!res.ok) throw new Error(data.error || "Erro ao reenviar código.");
+    state.pendingVerifyDelivery = data.emailDelivery || "preview";
+    state.pendingVerifyDevCode = data.devCode || "";
+    renderAccountUI();
+    showToast(data.emailDelivery === "sent" ? "Novo código enviado para o seu e-mail!" : "Novo código gerado!");
+  } catch (err) {
+    els.verifyError.textContent = err.message;
+    els.verifyError.classList.remove("hidden");
+  } finally {
+    els.verifyResendBtn.disabled = false;
+  }
+});
+
+els.verifyBackBtn.addEventListener("click", () => {
+  state.pendingVerifyEmail = "";
+  state.pendingVerifyDevCode = "";
+  els.verifyError.classList.add("hidden");
+  renderAccountUI();
 });
 
 els.logoutBtn.addEventListener("click", async () => {

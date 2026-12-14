@@ -11,7 +11,7 @@
     <link rel="manifest" href="./manifest.json" />
     <link rel="icon" type="image/svg+xml" href="./icon.svg" />
     <link rel="apple-touch-icon" href="./icon-192.png" />
-    <link rel="stylesheet" href="./styles.css?v=16" />
+    <link rel="stylesheet" href="./styles.css?v=17" />
   </head>
   <body>
     <a href="#main-content" class="skip-link">Pular para o conteúdo principal</a>
@@ -140,9 +140,21 @@
             <h2>Comparativo de preços</h2>
             <div id="compare-meta" class="compare-meta"></div>
           </div>
-          <div id="export-actions" class="panel-actions hidden">
-            <button id="copy-whatsapp-btn" class="btn btn-secondary btn-sm">Copiar resumo</button>
-            <button id="export-csv-btn" class="btn btn-secondary btn-sm">Exportar CSV</button>
+          <div id="export-actions" class="panel-actions share-actions hidden">
+            <button id="share-whatsapp-btn" class="btn btn-sm share-btn-whatsapp" type="button" title="Compartilhar no WhatsApp">
+              WhatsApp
+            </button>
+            <button id="share-telegram-btn" class="btn btn-sm share-btn-telegram" type="button" title="Compartilhar no Telegram">
+              Telegram
+            </button>
+            <button id="share-email-btn" class="btn btn-sm share-btn-email" type="button" title="Enviar por e-mail">
+              E-mail
+            </button>
+            <button id="share-native-btn" class="btn btn-secondary btn-sm hidden" type="button" title="Compartilhar pelo celular">
+              Compartilhar
+            </button>
+            <button id="copy-whatsapp-btn" class="btn btn-secondary btn-sm" type="button">Copiar</button>
+            <button id="export-csv-btn" class="btn btn-secondary btn-sm" type="button">CSV</button>
           </div>
         </div>
 
@@ -276,8 +288,60 @@
                 <label for="auth-password">Senha (mín. 6 caracteres)</label>
                 <input id="auth-password" type="password" required minlength="6" placeholder="••••••" autocomplete="current-password" />
               </div>
+              <div class="hp-field" aria-hidden="true">
+                <label for="auth-website">Website</label>
+                <input id="auth-website" type="text" tabindex="-1" autocomplete="off" />
+              </div>
+              <div id="auth-captcha-wrap" class="captcha-box hidden">
+                <div class="captcha-label">Verificação anti-robô</div>
+                <div class="captcha-row">
+                  <span id="auth-captcha-prompt" class="captcha-prompt">Carregando...</span>
+                  <input
+                    id="auth-captcha-answer"
+                    type="text"
+                    inputmode="numeric"
+                    placeholder="Resposta"
+                    autocomplete="off"
+                    class="captcha-input"
+                  />
+                  <button id="auth-captcha-refresh" class="btn btn-secondary btn-sm" type="button" title="Trocar desafio">
+                    Trocar
+                  </button>
+                </div>
+              </div>
               <button id="auth-submit-btn" class="btn btn-primary" type="submit">Entrar</button>
             </form>
+          </div>
+
+          <div id="account-verify-view" class="hidden">
+            <p class="account-summary">
+              Confirme sua conta para <strong id="verify-email-label"></strong>.
+            </p>
+            <p id="verify-delivery-hint" class="paste-hint">
+              Digite o código de 6 dígitos enviado para o seu e-mail.
+            </p>
+            <div id="verify-dev-box" class="verify-dev-box hidden"></div>
+            <div id="verify-error" class="error-banner hidden" style="margin: 10px 0;"></div>
+            <form id="verify-form" class="auth-form">
+              <div class="auth-field">
+                <label for="verify-code-input">Código de confirmação (6 dígitos)</label>
+                <input
+                  id="verify-code-input"
+                  class="verify-code-input"
+                  type="text"
+                  inputmode="numeric"
+                  maxlength="6"
+                  required
+                  placeholder="000000"
+                  autocomplete="one-time-code"
+                />
+              </div>
+              <button id="verify-submit-btn" class="btn btn-primary" type="submit">Confirmar conta</button>
+            </form>
+            <div class="verify-actions">
+              <button id="verify-resend-btn" class="btn btn-secondary btn-sm" type="button">Reenviar código</button>
+              <button id="verify-back-btn" class="btn btn-ghost btn-sm" type="button">Voltar</button>
+            </div>
           </div>
 
           <div id="account-user-view" class="hidden">
@@ -310,7 +374,7 @@
 
     <div id="toast" class="toast hidden" role="status" aria-live="polite"></div>
 
-    <script src="./app-settings.js?v=16"></script>
-    <script type="module" src="./app.js?v=16"></script>
+    <script src="./app-settings.js?v=17"></script>
+    <script type="module" src="./app.js?v=17"></script>
   </body>
 </html>
