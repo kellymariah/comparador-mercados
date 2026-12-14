@@ -197,7 +197,7 @@ export async function compareBasketForRetailer(
   let cacheHits = 0;
   let oldestCollectedAt = new Date().toISOString();
 
-  const matchedItems: MatchedBasketItem[] = await mapWithConcurrency(basket, 8, async (item) => {
+  const matchedItems: MatchedBasketItem[] = await mapWithConcurrency(basket, 4, async (item) => {
     const queryKey = buildQueryKey(item);
     let candidates: ProductOffer[];
 
@@ -219,15 +219,18 @@ export async function compareBasketForRetailer(
         : { ...item, query: cleanedQuery };
 
       if (item.preferCheapest) {
-        const genericQuery = buildGenericCheapestQuery(cleanedQuery);
-        const queries = [searchItem];
-        if (genericQuery && genericQuery.toLowerCase() !== cleanedQuery.toLowerCase()) {
-          queries.push({ ...searchItem, query: genericQuery });
+        candidates = await connector
+          .searchCandidates(region, searchItem)
+          .catch(() => [] as ProductOffer[]);
+        if (!matchOffer(item, candidates).offer) {
+          const genericQuery = buildGenericCheapestQuery(cleanedQuery);
+          if (genericQuery && genericQuery.toLowerCase() !== cleanedQuery.toLowerCase()) {
+            const extra = await connector
+              .searchCandidates(region, { ...searchItem, query: genericQuery })
+              .catch(() => [] as ProductOffer[]);
+            candidates = [...candidates, ...extra];
+          }
         }
-        const lists = await Promise.all(
-          queries.map((q) => connector.searchCandidates(region, q).catch(() => [] as ProductOffer[])),
-        );
-        candidates = lists.flat();
       } else {
         const altBrands = (item.altBrands ?? []).map((b) => b.trim()).filter(Boolean).slice(0, 2);
         const initialQueries = [
@@ -314,8 +317,8 @@ export async function compareBasket(
   basket: BasketItem[],
   options?: CompareOptions,
 ): Promise<RetailerComparison[]> {
-  const results = await Promise.all(
-    connectors.map((c) => compareBasketForRetailer(c, cepInfo, basket, options)),
+  const results = await mapWithConcurrency(connectors, 4, (c) =>
+    compareBasketForRetailer(c, cepInfo, basket, options),
   );
 
   return results.sort((a, b) => {

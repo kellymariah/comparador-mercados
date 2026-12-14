@@ -84,7 +84,7 @@ export class VtexConnector implements RetailerConnector {
     try {
       const res = await fetch(url, {
         headers: DEFAULT_HEADERS,
-        signal: AbortSignal.timeout(6500),
+        signal: AbortSignal.timeout(10000),
       });
       if (!res.ok) {
         return {
@@ -157,7 +157,7 @@ export class VtexConnector implements RetailerConnector {
     try {
       const res = await fetch(url, {
         headers: DEFAULT_HEADERS,
-        signal: AbortSignal.timeout(6500),
+        signal: AbortSignal.timeout(10000),
       });
       if (!res.ok) return [];
       const data = (await res.json()) as VtexSearchResponse;
