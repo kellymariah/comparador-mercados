@@ -1332,14 +1332,15 @@ els.refreshBtn.addEventListener("click", () => void runComparison(true));
 
 function renderAccountUI() {
   if (state.user) {
-    els.accountBtn.textContent = `Conta: ${state.user.name.split(" ")[0]}`;
+    const firstName = escapeHtml(state.user.name.split(" ")[0]);
+    els.accountBtn.innerHTML = `<span class="hide-mobile">Conta: </span>${firstName}`;
     els.accountModalTitle.textContent = "Minha conta";
     els.accountGuestView.classList.add("hidden");
     els.accountUserView.classList.remove("hidden");
     els.accountUserName.textContent = state.user.name;
     els.accountUserEmail.textContent = state.user.email;
   } else {
-    els.accountBtn.textContent = "Entrar / Criar conta";
+    els.accountBtn.innerHTML = `<span class="hide-mobile">Entrar / Criar conta</span><span class="show-mobile">Entrar</span>`;
     els.accountModalTitle.textContent = state.authMode === "register" ? "Criar conta" : "Entrar na conta";
     els.accountUserView.classList.add("hidden");
     els.accountGuestView.classList.remove("hidden");
@@ -1475,7 +1476,9 @@ function applyTheme(theme) {
   const isDark = theme === "dark";
   document.documentElement.setAttribute("data-theme", isDark ? "dark" : "light");
   if (els.themeToggleBtn) {
-    els.themeToggleBtn.textContent = isDark ? "Tema claro" : "Tema escuro";
+    els.themeToggleBtn.innerHTML = isDark
+      ? `<span class="hide-mobile">Tema </span>Claro`
+      : `<span class="hide-mobile">Tema </span>Escuro`;
     els.themeToggleBtn.setAttribute("aria-pressed", String(isDark));
   }
   const metaTheme = document.querySelector('meta[name="theme-color"]');

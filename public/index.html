@@ -11,7 +11,7 @@
     <link rel="manifest" href="./manifest.json" />
     <link rel="icon" type="image/svg+xml" href="./icon.svg" />
     <link rel="apple-touch-icon" href="./icon-192.png" />
-    <link rel="stylesheet" href="./styles.css?v=15" />
+    <link rel="stylesheet" href="./styles.css?v=16" />
   </head>
   <body>
     <a href="#main-content" class="skip-link">Pular para o conteúdo principal</a>
@@ -21,10 +21,10 @@
           <span class="utility-label">Acessibilidade:</span>
           <button id="font-dec-btn" class="utility-btn" type="button" aria-label="Diminuir tamanho da fonte" title="Diminuir fonte">A-</button>
           <button id="font-inc-btn" class="utility-btn" type="button" aria-label="Aumentar tamanho da fonte" title="Aumentar fonte">A+</button>
-          <button id="contrast-toggle-btn" class="utility-btn" type="button" aria-pressed="false" title="Alternar alto contraste">Alto contraste</button>
-          <button id="theme-toggle-btn" class="utility-btn" type="button" aria-pressed="false" title="Alternar tema claro e escuro">Tema escuro</button>
+          <button id="contrast-toggle-btn" class="utility-btn" type="button" aria-pressed="false" title="Alternar alto contraste"><span class="hide-mobile">Alto </span>Contraste</button>
+          <button id="theme-toggle-btn" class="utility-btn" type="button" aria-pressed="false" title="Alternar tema claro e escuro">Escuro</button>
         </div>
-        <button id="account-btn" class="utility-btn utility-account-btn" type="button">Entrar / Criar conta</button>
+        <button id="account-btn" class="utility-btn utility-account-btn" type="button"><span class="hide-mobile">Entrar / Criar conta</span><span class="show-mobile">Entrar</span></button>
       </div>
     </div>
     <header class="topbar">
@@ -310,7 +310,7 @@
 
     <div id="toast" class="toast hidden" role="status" aria-live="polite"></div>
 
-    <script src="./app-settings.js?v=15"></script>
-    <script type="module" src="./app.js?v=15"></script>
+    <script src="./app-settings.js?v=16"></script>
+    <script type="module" src="./app.js?v=16"></script>
   </body>
 </html>

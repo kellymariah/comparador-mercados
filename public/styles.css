@@ -1222,12 +1222,36 @@ body {
   min-width: 260px;
 }
 
+.show-mobile {
+  display: none;
+}
+
 @media (max-width: 640px) {
+  .hide-mobile {
+    display: none;
+  }
+  .show-mobile {
+    display: inline;
+  }
   .utility-label {
     display: none;
   }
+  .utility-bar .container {
+    padding: 0 10px;
+  }
   .utility-bar-inner {
+    flex-wrap: nowrap;
     justify-content: space-between;
+    gap: 6px;
+  }
+  .a11y-controls {
+    flex-wrap: nowrap;
+    gap: 4px;
+  }
+  .utility-btn {
+    padding: 4px 7px;
+    font-size: 0.72rem;
+    white-space: nowrap;
   }
   .topbar-inner {
     flex-direction: column;
