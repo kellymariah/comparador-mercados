@@ -1183,7 +1183,11 @@ function parseBulkListText(rawText, allowEquivalent) {
   const parsed = [];
   for (const line of lines) {
     let qty = 1;
-    let query = line;
+    let query = line
+      .replace(/\s*\|\s*[^|]+$/g, " ")
+      .replace(/\s+/g, " ")
+      .trim();
+    if (!query) continue;
 
     // Leading quantity: "2x arroz 5kg", "2 x arroz 5kg", "3 pacotes arroz 5kg" or "2 arroz 5kg"
     const leadX = query.match(/^(\d{1,2})\s*[xX×]\s+(.+)$/);

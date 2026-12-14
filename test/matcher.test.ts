@@ -150,3 +150,17 @@ test("matchOffer com preferCheapest ignora marca/EAN e escolhe o mais barato com
   assert.equal(res.offer?.price, 18.4);
   assert.equal(res.note, "Mais barato (marca livre)");
 });
+
+test("matchOffer encontra equivalente para títulos longos colados de lojas", () => {
+  const res = matchOffer(
+    {
+      id: "9",
+      query: "Café Torrado e Moído Extra Forte União 500g | Tenda Atacado",
+      quantity: 1,
+      allowEquivalent: true,
+    },
+    [makeOffer({ externalSkuId: "99", name: "Café Pilão Tradicional 500g", brand: "Pilão", price: 24.9 })],
+  );
+  assert.equal(res.offer?.brand, "Pilão");
+  assert.equal(res.matchKind, "equivalent");
+});

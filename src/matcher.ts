@@ -27,6 +27,21 @@ const STOPWORDS = new Set([
   "garrafa",
   "pet",
   "frasco",
+  "pote",
+  "saco",
+  "bandeja",
+  "granel",
+  "comum",
+  "fresco",
+  "fresca",
+  "tradicional",
+  "leve",
+  "pague",
+  "familiar",
+  "pronta",
+  "pronto",
+  "uso",
+  "geral",
 ]);
 
 /**
@@ -68,11 +83,31 @@ function detectRestrictiveVariants(text: string): Set<string> {
   return found;
 }
 
+function cleanStoreNoise(text: string): string {
+  return text
+    .replace(/\s*\|\s*[^|]+$/g, " ")
+    .replace(/\b\d+\s*%\s*(?:de\s+)?gordura\b/gi, " ")
+    .replace(/\bleve\s+\d+\s+pague\s+\d+\b/gi, " ")
+    .replace(/\b\d+\s*m\b/gi, " ")
+    .replace(/\b\d+x\d+\s*cm\b/gi, " ")
+    .replace(/\s+/g, " ")
+    .trim();
+}
+
 function extractCoreTokens(text: string): string[] {
-  const withoutMeasures = text.replace(/\b\d+(?:[.,]\d+)?\s*(?:kg|grs?|g|ml|lts?|litros?|l|un)\b/gi, " ");
-  return normalizeText(withoutMeasures)
-    .split(" ")
-    .filter((t) => t.length >= 2 && !STOPWORDS.has(t) && !/^\d+$/.test(t));
+  const withoutMeasures = cleanStoreNoise(text).replace(
+    /\b\d+(?:[.,]\d+)?\s*(?:kg|grs?|g|ml|lts?|litros?|l|un|unidades?|rolos?)\b/gi,
+    " ",
+  );
+  const seen = new Set<string>();
+  const tokens: string[] = [];
+  for (const t of normalizeText(withoutMeasures).split(" ")) {
+    if (t.length >= 2 && !STOPWORDS.has(t) && !/^\d+$/.test(t) && !seen.has(t)) {
+      seen.add(t);
+      tokens.push(t);
+    }
+  }
+  return tokens;
 }
 
 export interface MatchResult {
@@ -242,7 +277,15 @@ export function matchOffer(item: BasketItem, candidates: ProductOffer[]): MatchR
   }
 
   // Level 4: Automatic equivalent matching with strict package compatibility + variant awareness
-  const scored = compatiblePool.filter((c) => c.overlap >= 0.5);
+  // For long pasted product titles (4+ tokens), accept candidates that match the primary product token
+  // and compatible package even when store-specific brand/descriptor words differ.
+  let scored = compatiblePool.filter((c) => c.overlap >= 0.5);
+  if (scored.length === 0 && queryTokens.length >= 4) {
+    scored = compatiblePool.filter((c) => c.overlap >= 0.25);
+  }
+  if (scored.length === 0 && queryTokens.length >= 3) {
+    scored = compatiblePool;
+  }
 
   if (scored.length === 0) {
     return {
