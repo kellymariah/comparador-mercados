@@ -38,7 +38,13 @@ async function mapWithConcurrency<T, R>(
 
 function buildQueryKey(item: BasketItem): string {
   const alts = (item.altBrands ?? []).map((b) => b.trim().toLowerCase()).filter(Boolean).join(",");
-  return `${item.query.trim().toLowerCase()}|${item.ean ?? ""}|${alts}`;
+  return `${item.query.trim().toLowerCase()}|${item.ean ?? ""}|${alts}|${item.preferCheapest ? "cheapest" : ""}`;
+}
+
+function buildGenericCheapestQuery(baseQuery: string): string {
+  const pkg = parsePackage(baseQuery);
+  const firstWord = baseQuery.trim().split(/\s+/)[0] ?? "";
+  return [firstWord, pkg.rawMatch ?? ""].filter(Boolean).join(" ").trim();
 }
 
 function buildAltBrandQuery(baseQuery: string, altBrand: string): string {
@@ -123,8 +129,20 @@ export async function compareBasketForRetailer(
         oldestCollectedAt = cached.cachedAt;
       }
     } else {
-      candidates = await connector.searchCandidates(region, item);
-      const altBrands = (item.altBrands ?? []).map((b) => b.trim()).filter(Boolean).slice(0, 2);
+      const searchItem = item.preferCheapest ? { ...item, ean: undefined } : item;
+      candidates = await connector.searchCandidates(region, searchItem);
+      if (item.preferCheapest) {
+        const genericQuery = buildGenericCheapestQuery(item.query);
+        if (genericQuery && genericQuery.toLowerCase() !== item.query.trim().toLowerCase()) {
+          const genericList = await connector
+            .searchCandidates(region, { ...searchItem, query: genericQuery })
+            .catch(() => [] as ProductOffer[]);
+          candidates = [...candidates, ...genericList];
+        }
+      }
+      const altBrands = item.preferCheapest
+        ? []
+        : (item.altBrands ?? []).map((b) => b.trim()).filter(Boolean).slice(0, 2);
       if (altBrands.length > 0) {
         const extraLists = await Promise.all(
           altBrands.map((brand) =>

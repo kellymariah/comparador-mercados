@@ -153,6 +153,31 @@ export function matchOffer(item: BasketItem, candidates: ProductOffer[]): MatchR
       .map((c) => c.offer);
   };
 
+  // Level 0: Cheapest compatible option ignoring brand/EAN completely
+  if (item.preferCheapest) {
+    if (compatiblePool.length === 0) {
+      return {
+        matchKind: "not_found",
+        offer: null,
+        alternatives: [],
+        note: targetPkg.rawMatch
+          ? `Nenhum produto compatível com ${targetPkg.rawMatch}`
+          : "Nenhum produto compatível encontrado",
+      };
+    }
+    const sortedCheapest = [...compatiblePool].sort((a, b) => {
+      if (a.variantPenalty !== b.variantPenalty) return a.variantPenalty - b.variantPenalty;
+      return a.offer.unitPrice - b.offer.unitPrice;
+    });
+    const best = sortedCheapest[0];
+    return {
+      matchKind: "equivalent",
+      offer: best.offer,
+      alternatives: buildAlternatives(best.offer),
+      note: best.variantPenalty > 0 ? "Mais barato (variante alternativa)" : "Mais barato (marca livre)",
+    };
+  }
+
   // Level 1: Strict EAN match
   if (item.ean) {
     const cleanTargetEan = item.ean.replace(/\D/g, "");

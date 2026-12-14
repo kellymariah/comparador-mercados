@@ -53,6 +53,7 @@ const els = {
   itemQty: document.getElementById("item-qty"),
   itemSize: document.getElementById("item-size"),
   itemEquiv: document.getElementById("item-equiv"),
+  itemCheapest: document.getElementById("item-cheapest"),
   addItemBtn: document.getElementById("add-item-btn"),
   pasteListBtn: document.getElementById("paste-list-btn"),
   loadPresetBtn: document.getElementById("load-preset-btn"),
@@ -196,11 +197,18 @@ function renderShoppingList() {
         <div class="item-info">
           <div class="item-title">${escapeHtml(item.query)}</div>
           <div class="item-sub">
-            ${item.ean ? `EAN ${escapeHtml(item.ean)} · ` : ""}${
-              item.altBrands?.length ? `2ª marca: ${escapeHtml(item.altBrands.join(", "))} · ` : ""
-            }${item.allowEquivalent === false ? "Somente marca pedida" : "Outra marca automática"}
+            ${
+              item.preferCheapest
+                ? "Mais barato (ignora marca)"
+                : `${item.ean ? `EAN ${escapeHtml(item.ean)} · ` : ""}${
+                    item.altBrands?.length ? `2ª marca: ${escapeHtml(item.altBrands.join(", "))} · ` : ""
+                  }${item.allowEquivalent === false ? "Somente marca pedida" : "Outra marca automática"}`
+            }
           </div>
           <div class="item-inline-actions">
+            <button class="mini-link" data-toggle-cheapest="${idx}">${
+              item.preferCheapest ? "Priorizar marca" : "Mais barato (sem marca)"
+            }</button>
             <button class="mini-link" data-toggle-equiv="${idx}">${
               item.allowEquivalent === false ? "Ativar automática" : "Fixar marca"
             }</button>
@@ -217,9 +225,18 @@ function renderShoppingList() {
     )
     .join("");
 
+  els.shoppingList.querySelectorAll("[data-toggle-cheapest]").forEach((btn) => {
+    btn.addEventListener("click", (e) => {
+      const idx = Number(e.target.dataset.toggleCheapest);
+      state.items[idx].preferCheapest = !state.items[idx].preferCheapest;
+      renderShoppingList();
+    });
+  });
+
   els.shoppingList.querySelectorAll("[data-toggle-equiv]").forEach((btn) => {
     btn.addEventListener("click", (e) => {
       const idx = Number(e.target.dataset.toggleEquiv);
+      state.items[idx].preferCheapest = false;
       state.items[idx].allowEquivalent = state.items[idx].allowEquivalent === false;
       renderShoppingList();
     });
@@ -286,7 +303,7 @@ function parseAltBrandsInput(raw) {
   return list.length > 0 ? list : undefined;
 }
 
-function addItemToList({ query, ean, altBrands, quantity, allowEquivalent }) {
+function addItemToList({ query, ean, altBrands, quantity, allowEquivalent, preferCheapest }) {
   const trimmed = query.trim();
   if (!trimmed) return;
   state.items.push({
@@ -296,6 +313,7 @@ function addItemToList({ query, ean, altBrands, quantity, allowEquivalent }) {
     altBrands: Array.isArray(altBrands) && altBrands.length > 0 ? altBrands : undefined,
     quantity: Math.max(1, Number(quantity) || 1),
     allowEquivalent: allowEquivalent !== false,
+    preferCheapest: Boolean(preferCheapest),
   });
   renderShoppingList();
 }
@@ -373,10 +391,12 @@ els.addItemBtn.addEventListener("click", () => {
     altBrands: parseAltBrandsInput(els.itemAltBrands.value),
     quantity: els.itemQty.value,
     allowEquivalent: els.itemEquiv.checked,
+    preferCheapest: els.itemCheapest.checked,
   });
   els.itemSearch.value = "";
   els.itemAltBrands.value = "";
   els.itemSize.value = "";
+  els.itemCheapest.checked = false;
   els.suggestionsBox.classList.add("hidden");
 });
 

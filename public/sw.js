@@ -1,4 +1,4 @@
-const CACHE_NAME = "comparador-mercados-v9";
+const CACHE_NAME = "comparador-mercados-v10";
 const STATIC_ASSETS = ["./", "./index.html", "./privacidade.html", "./styles.css", "./app-settings.js", "./app.js", "./manifest.json", "./icon-192.png", "./icon-512.png"];
 
 self.addEventListener("install", (event) => {

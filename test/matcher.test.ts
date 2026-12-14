@@ -130,3 +130,23 @@ test("matchOffer usa 2ª marca preferida quando a principal não está disponív
   assert.equal(res.note, "2ª marca (tio joao)");
   assert.equal(res.alternatives?.length, 2);
 });
+
+test("matchOffer com preferCheapest ignora marca/EAN e escolhe o mais barato compatível", () => {
+  const res = matchOffer(
+    {
+      id: "8",
+      query: "arroz camil 5kg",
+      ean: "7896006711155",
+      quantity: 1,
+      preferCheapest: true,
+    },
+    [
+      makeOffer({ externalSkuId: "1", name: "Arroz Camil Tipo 1 5kg", brand: "Camil", ean: "7896006711155", price: 29.9 }),
+      makeOffer({ externalSkuId: "2", name: "Arroz Urbano Tipo 1 5kg", brand: "Urbano", price: 18.4 }),
+      makeOffer({ externalSkuId: "3", name: "Arroz Tio Joao Tipo 1 5kg", brand: "Tio Joao", price: 24.5 }),
+    ],
+  );
+  assert.equal(res.offer?.brand, "Urbano");
+  assert.equal(res.offer?.price, 18.4);
+  assert.equal(res.note, "Mais barato (marca livre)");
+});

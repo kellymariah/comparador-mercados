@@ -58,6 +58,8 @@ export interface BasketItem {
   altBrands?: string[];
   /** Allow automatic equivalent brand with same category and compatible package size */
   allowEquivalent?: boolean;
+  /** Ignore brand and EAN completely, always selecting the cheapest compatible option */
+  preferCheapest?: boolean;
 }
 
 export type MatchKind = "exact_ean" | "equivalent" | "not_found";
