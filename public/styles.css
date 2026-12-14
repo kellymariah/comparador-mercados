@@ -16,6 +16,24 @@
   --radius: 10px;
 }
 
+[data-theme="dark"] {
+  color-scheme: dark;
+  --bg: #0b1120;
+  --surface: #111827;
+  --border: #263244;
+  --text: #f1f5f9;
+  --muted: #94a3b8;
+  --primary: #14b8a6;
+  --primary-hover: #0d9488;
+  --accent-bg: #064e3b;
+  --accent-border: #047857;
+  --accent-text: #d1fae5;
+  --warn-bg: #451a03;
+  --warn-border: #92400e;
+  --warn-text: #fde68a;
+  --danger: #f87171;
+}
+
 * {
   box-sizing: border-box;
 }
@@ -1118,6 +1136,91 @@ body {
 .missing-items-ul li {
   margin-bottom: 2px;
 }
+
+/* Accessibility & Dark Mode Polish */
+.skip-link {
+  position: absolute;
+  left: -9999px;
+  top: 8px;
+  background: var(--primary);
+  color: #fff;
+  padding: 8px 14px;
+  border-radius: 8px;
+  font-weight: 600;
+  z-index: 9999;
+  text-decoration: none;
+}
+
+.skip-link:focus {
+  left: 12px;
+}
+
+.a11y-controls {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+:focus-visible {
+  outline: 3px solid var(--primary);
+  outline-offset: 2px;
+}
+
+[data-theme="dark"] input,
+[data-theme="dark"] select,
+[data-theme="dark"] textarea {
+  background: #0f172a;
+  color: var(--text);
+  border-color: var(--border);
+}
+
+[data-theme="dark"] .btn-secondary {
+  background: #1e293b;
+  color: var(--text);
+  border-color: var(--border);
+}
+
+[data-theme="dark"] .btn-secondary:hover {
+  background: #334155;
+}
+
+[data-theme="dark"] .btn-primary {
+  color: #042f2e;
+  font-weight: 700;
+}
+
+[data-theme="dark"] .missing-banner,
+[data-theme="dark"] .missing-list-box,
+[data-theme="dark"] .error-banner {
+  background: #450a0a;
+  border-color: #991b1b;
+  color: #fecaca;
+}
+
+[data-theme="dark"] .danger-zone-title {
+  color: #f87171;
+}
+
+[data-theme="dark"] .modal-card,
+[data-theme="dark"] .suggestions {
+  background: var(--surface);
+  color: var(--text);
+  border-color: var(--border);
+}
+
+[data-theme="dark"] .toast {
+  background: #f1f5f9;
+  color: #0f172a;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after {
+    animation-duration: 0.001ms !important;
+    transition-duration: 0.001ms !important;
+    scroll-behavior: auto !important;
+  }
+}
+
 
 
 

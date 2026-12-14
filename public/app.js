@@ -1,6 +1,8 @@
 const API_BASE = (window.API_BASE || "").replace(/\/$/, "");
 const apiUrl = (path) => `${API_BASE}${path}`;
 const TOKEN_KEY = "comparador_auth_token";
+const THEME_KEY = "comparador_theme";
+const FONT_SCALE_KEY = "comparador_font_scale";
 
 function getAuthToken() {
   try {
@@ -120,6 +122,9 @@ const els = {
   accountUserEmail: document.getElementById("account-user-email"),
   logoutBtn: document.getElementById("logout-btn"),
   deleteAccountBtn: document.getElementById("delete-account-btn"),
+  themeToggleBtn: document.getElementById("theme-toggle-btn"),
+  fontDecBtn: document.getElementById("font-dec-btn"),
+  fontIncBtn: document.getElementById("font-inc-btn"),
   toast: document.getElementById("toast"),
 };
 
@@ -1464,7 +1469,63 @@ els.deleteAccountBtn.addEventListener("click", async () => {
   }
 });
 
+function applyTheme(theme) {
+  const isDark = theme === "dark";
+  document.documentElement.setAttribute("data-theme", isDark ? "dark" : "light");
+  if (els.themeToggleBtn) {
+    els.themeToggleBtn.textContent = isDark ? "Tema claro" : "Tema escuro";
+    els.themeToggleBtn.setAttribute("aria-pressed", String(isDark));
+  }
+  const metaTheme = document.querySelector('meta[name="theme-color"]');
+  if (metaTheme) metaTheme.setAttribute("content", isDark ? "#0b1120" : "#0f766e");
+  try {
+    localStorage.setItem(THEME_KEY, isDark ? "dark" : "light");
+  } catch {
+    // ignore
+  }
+}
+
+let fontScale = 100;
+function applyFontScale(next) {
+  fontScale = Math.min(130, Math.max(90, next));
+  document.documentElement.style.fontSize = `${fontScale}%`;
+  try {
+    localStorage.setItem(FONT_SCALE_KEY, String(fontScale));
+  } catch {
+    // ignore
+  }
+}
+
+function initAccessibilityAndTheme() {
+  let savedTheme = "";
+  try {
+    savedTheme = localStorage.getItem(THEME_KEY) || "";
+    const savedScale = Number(localStorage.getItem(FONT_SCALE_KEY));
+    if (savedScale >= 90 && savedScale <= 130) applyFontScale(savedScale);
+  } catch {
+    // ignore
+  }
+  const prefersDark = window.matchMedia && window.matchMedia("(prefers-color-scheme: dark)").matches;
+  applyTheme(savedTheme || (prefersDark ? "dark" : "light"));
+
+  els.themeToggleBtn?.addEventListener("click", () => {
+    const current = document.documentElement.getAttribute("data-theme");
+    applyTheme(current === "dark" ? "light" : "dark");
+  });
+  els.fontDecBtn?.addEventListener("click", () => applyFontScale(fontScale - 10));
+  els.fontIncBtn?.addEventListener("click", () => applyFontScale(fontScale + 10));
+
+  document.addEventListener("keydown", (e) => {
+    if (e.key === "Escape") {
+      [els.accountModal, els.pasteModal, els.cartLinksModal, els.historyModal].forEach((m) =>
+        m?.classList.add("hidden"),
+      );
+    }
+  });
+}
+
 // Bootstrap
+initAccessibilityAndTheme();
 if ("serviceWorker" in navigator) {
   window.addEventListener("load", () => {
     navigator.serviceWorker.register("./sw.js").catch(() => {});

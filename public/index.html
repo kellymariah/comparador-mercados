@@ -14,6 +14,7 @@
     <link rel="stylesheet" href="./styles.css" />
   </head>
   <body>
+    <a href="#main-content" class="skip-link">Pular para o conteúdo principal</a>
     <header class="topbar">
       <div class="container topbar-inner">
         <div>
@@ -27,7 +28,12 @@
               <input id="cep-input" type="text" maxlength="9" placeholder="01310-100" value="01310-100" />
               <button id="cep-check-btn" class="btn btn-secondary">Verificar CEP</button>
             </div>
-            <div id="cep-status" class="cep-status"></div>
+            <div id="cep-status" class="cep-status" role="status" aria-live="polite"></div>
+          </div>
+          <div class="a11y-controls" role="group" aria-label="Aparência e acessibilidade">
+            <button id="font-dec-btn" class="btn btn-secondary btn-sm" type="button" aria-label="Diminuir tamanho da fonte" title="Diminuir fonte">A-</button>
+            <button id="font-inc-btn" class="btn btn-secondary btn-sm" type="button" aria-label="Aumentar tamanho da fonte" title="Aumentar fonte">A+</button>
+            <button id="theme-toggle-btn" class="btn btn-secondary btn-sm" type="button" aria-pressed="false" title="Alternar tema claro e escuro">Tema escuro</button>
           </div>
           <button id="account-btn" class="btn btn-secondary account-btn" type="button">Entrar / Criar conta</button>
         </div>
@@ -37,7 +43,7 @@
       </div>
     </header>
 
-    <main class="container layout">
+    <main id="main-content" class="container layout" tabindex="-1">
       <section class="panel list-panel">
         <div class="panel-header">
           <h2>Lista de compras (<span id="list-count">0</span>)</h2>
@@ -141,12 +147,12 @@
           <strong>Comparar preços</strong>.
         </div>
 
-        <div id="results-loading" class="loading-state hidden">
-          <div class="spinner"></div>
+        <div id="results-loading" class="loading-state hidden" role="status" aria-live="polite">
+          <div class="spinner" aria-hidden="true"></div>
           <p>Consultando catálogos e simulando frete nos supermercados da região...</p>
         </div>
 
-        <div id="results-error" class="error-banner hidden"></div>
+        <div id="results-error" class="error-banner hidden" role="alert" aria-live="assertive"></div>
 
         <div id="results-content" class="hidden">
           <div id="alerts-triggered" class="alerts-banner hidden"></div>
@@ -192,7 +198,7 @@
       </section>
     </main>
 
-    <div id="history-modal" class="modal hidden">
+    <div id="history-modal" class="modal hidden" role="dialog" aria-modal="true" aria-labelledby="history-title">
       <div class="modal-card">
         <div class="modal-header">
           <h3 id="history-title">Histórico de preços</h3>
@@ -202,7 +208,7 @@
       </div>
     </div>
 
-    <div id="paste-modal" class="modal hidden">
+    <div id="paste-modal" class="modal hidden" role="dialog" aria-modal="true" aria-label="Colar lista de compras">
       <div class="modal-card">
         <div class="modal-header">
           <h3>Colar lista de compras</h3>
@@ -230,7 +236,7 @@
       </div>
     </div>
 
-    <div id="cart-links-modal" class="modal hidden">
+    <div id="cart-links-modal" class="modal hidden" role="dialog" aria-modal="true" aria-labelledby="cart-links-title">
       <div class="modal-card">
         <div class="modal-header">
           <h3 id="cart-links-title">Links dos itens no mercado</h3>
@@ -240,7 +246,7 @@
       </div>
     </div>
 
-    <div id="account-modal" class="modal hidden">
+    <div id="account-modal" class="modal hidden" role="dialog" aria-modal="true" aria-labelledby="account-modal-title">
       <div class="modal-card">
         <div class="modal-header">
           <h3 id="account-modal-title">Minha conta</h3>
@@ -296,7 +302,7 @@
       <a href="./privacidade.html">Política de Privacidade e Exclusão de Conta</a>
     </footer>
 
-    <div id="toast" class="toast hidden"></div>
+    <div id="toast" class="toast hidden" role="status" aria-live="polite"></div>
 
     <script src="./app-settings.js"></script>
     <script type="module" src="./app.js"></script>
